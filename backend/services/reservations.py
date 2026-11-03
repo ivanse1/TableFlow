@@ -1,0 +1,51 @@
+from datetime import datetime
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from db_models import ReservationDB, RestaurantTableDB
+
+
+def find_reservation_conflict(
+    session: Session,
+    table_ids: list[int],
+    starts_at: datetime,
+    ends_at: datetime,
+    exclude_reservation_id: int | None = None,
+):
+    if not table_ids:
+        return None
+
+    statement = (
+        select(ReservationDB)
+        .join(ReservationDB.tables)
+        .where(
+            RestaurantTableDB.id.in_(table_ids),
+            ReservationDB.starts_at < ends_at,
+            ReservationDB.ends_at > starts_at,
+        )
+    )
+
+    if exclude_reservation_id is not None:
+        statement = statement.where(
+            ReservationDB.id != exclude_reservation_id
+        )
+
+    return session.scalars(statement.limit(1)).first()
+
+
+def get_locked_tables(
+    session: Session,
+    table_ids: list[int],
+) -> list[RestaurantTableDB]:
+    if not table_ids:
+        return []
+
+    statement = (
+        select(RestaurantTableDB)
+        .where(RestaurantTableDB.id.in_(table_ids))
+        .order_by(RestaurantTableDB.id)
+        .with_for_update()
+    )
+
+    return list(session.scalars(statement).all())
