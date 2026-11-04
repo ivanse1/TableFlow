@@ -1,0 +1,236 @@
+import pytest
+from sqlalchemy import func, select
+
+from db_models import ReservationTableDB
+
+
+pytestmark = pytest.mark.anyio
+
+
+@pytest.fixture
+async def table_ids(client):
+    ids = []
+
+    for number in (9101, 9102):
+        response = await client.post(
+            "/api/tables",
+            json={
+                "number": number,
+                "capacity": 4,
+                "x": 0,
+                "y": 0,
+            },
+        )
+
+        assert response.status_code == 201, response.text
+        ids.append(response.json()["id"])
+
+    return ids
+
+
+def reservation_payload(table_ids, **changes):
+    payload = {
+        "guest_name": "Test Guest",
+        "guest_count": 2,
+        "starts_at": "2026-11-04T18:00:00+02:00",
+        "ends_at": "2026-11-04T19:00:00+02:00",
+        "table_ids": table_ids,
+    }
+    payload.update(changes)
+    return payload
+
+
+async def test_reservation_crud(client, table_ids, db_session):
+    response = await client.post(
+        "/api/reservations",
+        json=reservation_payload(table_ids),
+    )
+
+    assert response.status_code == 201, response.text
+
+    reservation = response.json()
+    reservation_id = reservation["id"]
+
+    assert set(reservation["table_ids"]) == set(table_ids)
+
+    response = await client.get("/api/reservations")
+
+    assert response.status_code == 200
+    assert any(
+        item["id"] == reservation_id
+        for item in response.json()
+    )
+
+    response = await client.patch(
+        f"/api/reservations/{reservation_id}",
+        json={
+            "guest_name": "Updated Guest",
+            "table_ids": [table_ids[1]],
+        },
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json()["guest_name"] == "Updated Guest"
+    assert response.json()["table_ids"] == [table_ids[1]]
+    assert response.json()["guest_count"] == 2
+
+    response = await client.delete(
+        f"/api/reservations/{reservation_id}"
+    )
+
+    assert response.status_code == 204
+
+    response = await client.get("/api/reservations")
+
+    assert response.status_code == 200
+    assert all(
+        item["id"] != reservation_id
+        for item in response.json()
+    )
+
+    remaining_links = db_session.scalar(
+        select(func.count())
+        .select_from(ReservationTableDB)
+        .where(
+            ReservationTableDB.reservation_id == reservation_id
+        )
+    )
+
+    assert remaining_links == 0
+
+
+@pytest.mark.parametrize(
+    ("starts_at", "ends_at", "expected_status"),
+    [
+        (
+            "2026-11-04T18:30:00+02:00",
+            "2026-11-04T19:30:00+02:00",
+            409,
+        ),
+        (
+            "2026-11-04T19:00:00+02:00",
+            "2026-11-04T20:00:00+02:00",
+            201,
+        ),
+        (
+            "2026-11-04T17:00:00+02:00",
+            "2026-11-04T18:00:00+02:00",
+            201,
+        ),
+    ],
+)
+async def test_reservation_time_boundaries(
+    client,
+    table_ids,
+    starts_at,
+    ends_at,
+    expected_status,
+):
+    response = await client.post(
+        "/api/reservations",
+        json=reservation_payload([table_ids[0]]),
+    )
+    assert response.status_code == 201, response.text
+
+    response = await client.post(
+        "/api/reservations",
+        json=reservation_payload(
+            [table_ids[0]],
+            starts_at=starts_at,
+            ends_at=ends_at,
+        ),
+    )
+
+    assert response.status_code == expected_status, response.text
+
+
+async def test_same_time_on_different_tables(client, table_ids):
+    for table_id in table_ids:
+        response = await client.post(
+            "/api/reservations",
+            json=reservation_payload([table_id]),
+        )
+
+        assert response.status_code == 201, response.text
+
+
+async def test_reassignment_conflict(client, table_ids):
+    first = await client.post(
+        "/api/reservations",
+        json=reservation_payload([table_ids[0]]),
+    )
+    second = await client.post(
+        "/api/reservations",
+        json=reservation_payload([table_ids[1]]),
+    )
+
+    assert first.status_code == 201, first.text
+    assert second.status_code == 201, second.text
+
+    reservation_id = second.json()["id"]
+
+    response = await client.patch(
+        f"/api/reservations/{reservation_id}",
+        json={"table_ids": [table_ids[0]]},
+    )
+
+    assert response.status_code == 409
+
+    response = await client.get("/api/reservations")
+    assert response.status_code == 200
+
+    unchanged = next(
+        item
+        for item in response.json()
+        if item["id"] == reservation_id
+    )
+
+    assert unchanged["table_ids"] == [table_ids[1]]
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"guest_count": 0},
+        {"guest_name": ""},
+        {"ends_at": "2026-11-04T17:00:00+02:00"},
+    ],
+)
+async def test_invalid_reservation(client, table_ids, changes):
+    response = await client.post(
+        "/api/reservations",
+        json=reservation_payload(table_ids, **changes),
+    )
+
+    assert response.status_code == 422
+
+
+async def test_duplicate_table_ids(client, table_ids):
+    response = await client.post(
+        "/api/reservations",
+        json=reservation_payload(
+            [table_ids[0], table_ids[0]]
+        ),
+    )
+
+    assert response.status_code == 422
+
+
+async def test_missing_table(client):
+    response = await client.post(
+        "/api/reservations",
+        json=reservation_payload([0]),
+    )
+
+    assert response.status_code == 404
+
+
+async def test_missing_reservation(client):
+    response = await client.patch(
+        "/api/reservations/0",
+        json={"guest_name": "Updated Guest"},
+    )
+    assert response.status_code == 404
+
+    response = await client.delete("/api/reservations/0")
+    assert response.status_code == 404

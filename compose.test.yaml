@@ -1,0 +1,24 @@
+services:
+  db_test:
+    image: postgres:17
+
+    environment:
+      POSTGRES_USER: tableflow_test
+      POSTGRES_PASSWORD: ${TEST_DB_PASSWORD:?Set TEST_DB_PASSWORD}
+      POSTGRES_DB: tableflow_test
+
+    ports:
+      - "127.0.0.1:5433:5432"
+
+    tmpfs:
+      - /var/lib/postgresql/data
+
+    volumes:
+      - ./database/schema.sql:/docker-entrypoint-initdb.d/001-schema.sql:ro
+
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tableflow_test -d tableflow_test"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+      start_period: 5s
