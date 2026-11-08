@@ -15,6 +15,7 @@ from models import (
 from services.reservations import (
     find_reservation_conflict,
     get_locked_tables,
+    get_locked_reservation
 )
 
 router = APIRouter(
@@ -127,7 +128,10 @@ def update_reservation(
     update_data: ReservationUpdate,
     session: Annotated[Session, Depends(get_db)],
 ):
-    reservation = session.get(ReservationDB, reservation_id)
+    reservation = get_locked_reservation(
+        session,
+        reservation_id,
+    )
 
     if reservation is None:
         raise HTTPException(
@@ -152,10 +156,15 @@ def update_reservation(
             detail="End time must be after start time.",
         )
 
+    current_table_ids = [
+        table.id
+        for table in reservation.tables
+    ]
+
     if "table_ids" in changes:
         table_ids = changes["table_ids"]
     else:
-        table_ids = [table.id for table in reservation.tables]
+        table_ids = current_table_ids
 
     if len(table_ids) != len(set(table_ids)):
         raise HTTPException(
@@ -163,13 +172,33 @@ def update_reservation(
             detail="Duplicate table IDs.",
         )
 
-    tables = get_locked_tables(session, table_ids)
+    affected_table_ids = sorted(
+        set(current_table_ids) | set(table_ids)
+    )
 
-    if len(tables) != len(table_ids):
+    locked_tables = get_locked_tables(
+        session,
+        affected_table_ids,
+    )
+
+    tables_by_id = {
+        table.id: table
+        for table in locked_tables
+    }
+
+    if any(
+        table_id not in tables_by_id
+        for table_id in table_ids
+    ):
         raise HTTPException(
             status_code=404,
             detail="One or more tables not found.",
         )
+
+    tables = [
+        tables_by_id[table_id]
+        for table_id in table_ids
+    ]
 
     conflict = find_reservation_conflict(
         session,
@@ -213,13 +242,23 @@ def delete_reservation(
     reservation_id: int,
     session: Annotated[Session, Depends(get_db)],
 ):
-    reservation = session.get(ReservationDB, reservation_id)
+    reservation = get_locked_reservation(
+        session,
+        reservation_id,
+    )
 
     if reservation is None:
         raise HTTPException(
             status_code=404,
             detail="Reservation not found.",
         )
+
+    table_ids = [
+        table.id
+        for table in reservation.tables
+    ]
+
+    get_locked_tables(session, table_ids)
 
     session.delete(reservation)
 

@@ -49,3 +49,17 @@ def get_locked_tables(
     )
 
     return list(session.scalars(statement).all())
+
+
+def get_locked_reservation(
+    session: Session,
+    reservation_id: int,
+) -> ReservationDB | None:
+    statement = (
+        select(ReservationDB)
+        .where(ReservationDB.id == reservation_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+
+    return session.scalars(statement).one_or_none()
