@@ -1,7 +1,4 @@
 import pytest
-from sqlalchemy import func, select
-
-from db_models import ReservationTableDB
 
 
 pytestmark = pytest.mark.anyio
@@ -40,7 +37,7 @@ def reservation_payload(table_ids, **changes):
     return payload
 
 
-async def test_reservation_crud(client, table_ids, db_session):
+async def test_reservation_crud(client, table_ids):
     response = await client.post(
         "/api/reservations",
         json=reservation_payload(table_ids),
@@ -83,20 +80,87 @@ async def test_reservation_crud(client, table_ids, db_session):
     response = await client.get("/api/reservations")
 
     assert response.status_code == 200
-    assert all(
-        item["id"] != reservation_id
-        for item in response.json()
+    archived = next(
+        item for item in response.json() if item["id"] == reservation_id
     )
+    assert archived["status"] == "cancelled"
+    assert archived["table_ids"] == [table_ids[1]]
 
-    remaining_links = db_session.scalar(
-        select(func.count())
-        .select_from(ReservationTableDB)
-        .where(
-            ReservationTableDB.reservation_id == reservation_id
-        )
+    replacement = await client.post(
+        "/api/reservations",
+        json=reservation_payload([table_ids[1]]),
     )
+    assert replacement.status_code == 201, replacement.text
 
-    assert remaining_links == 0
+
+async def test_reservation_status_transitions(client, table_ids):
+    created = await client.post(
+        "/api/reservations",
+        json=reservation_payload([table_ids[0]]),
+    )
+    assert created.status_code == 201, created.text
+    assert created.json()["status"] == "scheduled"
+    path = f"/api/reservations/{created.json()['id']}/status"
+
+    invalid = await client.patch(path, json={"status": "departed"})
+    assert invalid.status_code == 409
+
+    arrived = await client.patch(path, json={"status": "arrived"})
+    assert arrived.status_code == 200, arrived.text
+    assert arrived.json()["status"] == "arrived"
+
+    departed = await client.patch(path, json={"status": "departed"})
+    assert departed.status_code == 200, departed.text
+    assert departed.json()["status"] == "departed"
+
+    original_arrival = arrived.json()["arrived_at"]
+    assert original_arrival is not None
+    assert departed.json()["departed_at"] is not None
+
+    restored = await client.patch(path, json={"status": "arrived"})
+    assert restored.status_code == 200, restored.text
+    assert restored.json()["arrived_at"] == original_arrival
+    assert restored.json()["departed_at"] is None
+
+    reset = await client.patch(path, json={"status": "scheduled"})
+    assert reset.status_code == 200, reset.text
+    assert reset.json()["arrived_at"] is None
+    assert [event["status"] for event in reset.json()["status_history"]] == [
+        "arrived", "departed", "arrived", "scheduled",
+    ]
+
+
+async def test_departure_undo_rejects_rebooked_interval(client, table_ids):
+    payload = reservation_payload([table_ids[0]])
+    created = await client.post("/api/reservations", json=payload)
+    assert created.status_code == 201, created.text
+    path = f"/api/reservations/{created.json()['id']}/status"
+
+    for status in ("arrived", "departed"):
+        response = await client.patch(path, json={"status": status})
+        assert response.status_code == 200, response.text
+
+    replacement = await client.post("/api/reservations", json=payload)
+    assert replacement.status_code == 201, replacement.text
+    restored = await client.patch(path, json={"status": "arrived"})
+    assert restored.status_code == 409
+
+
+@pytest.mark.parametrize(("year", "expected"), [(2000, 200), (2099, 409)])
+async def test_no_show_requires_started_reservation(client, table_ids, year, expected):
+    payload = reservation_payload(
+        [table_ids[0]], starts_at=f"{year}-01-01T18:00:00Z",
+        ends_at=f"{year}-01-01T19:00:00Z",
+    )
+    created = await client.post("/api/reservations", json=payload)
+    assert created.status_code == 201, created.text
+    path = f"/api/reservations/{created.json()['id']}/status"
+    response = await client.patch(path, json={"status": "no_show"})
+    assert response.status_code == expected, response.text
+    if expected == 200:
+        assert response.json()["status"] == "no_show"
+        replacement = await client.post("/api/reservations", json=payload)
+        assert replacement.status_code == 201, replacement.text
 
 
 @pytest.mark.parametrize(

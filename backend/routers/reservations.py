@@ -1,3 +1,4 @@
+from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -11,6 +12,7 @@ from models import (
     ReservationCreate,
     ReservationResponse,
     ReservationUpdate,
+    ReservationStatusUpdate,
 )
 from services.reservations import (
     find_reservation_conflict,
@@ -29,6 +31,10 @@ def to_reservation_response(
     return ReservationResponse(
         id=reservation.id,
         guest_name=reservation.guest_name,
+        status=reservation.status,
+        arrived_at=reservation.arrived_at,
+        departed_at=reservation.departed_at,
+        status_history=reservation.status_history,
         guest_count=reservation.guest_count,
         starts_at=reservation.starts_at,
         ends_at=reservation.ends_at,
@@ -139,6 +145,9 @@ def update_reservation(
             detail="Reservation not found.",
         )
 
+    if reservation.status in {"departed", "cancelled", "no_show"}:
+        raise HTTPException(status_code=409, detail="This reservation is closed.")
+
     changes = update_data.model_dump(exclude_unset=True)
 
     if any(value is None for value in changes.values()):
@@ -237,6 +246,65 @@ def update_reservation(
     return to_reservation_response(reservation)
 
 
+def record_status(reservation: ReservationDB, status: str, now: datetime) -> None:
+    previous = reservation.status
+    if status == "arrived" and previous == "scheduled":
+        reservation.arrived_at = now
+    if status == "departed":
+        reservation.departed_at = now
+    if status in {"scheduled", "arrived"}:
+        reservation.departed_at = None
+    if status == "scheduled":
+        reservation.arrived_at = None
+
+    reservation.status = status
+    reservation.status_history = [
+        *reservation.status_history,
+        {"previous_status": previous, "status": status, "changed_at": now.isoformat()},
+    ]
+
+
+@router.patch("/{reservation_id}/status", response_model=ReservationResponse)
+def update_reservation_status(
+    reservation_id: int,
+    data: ReservationStatusUpdate,
+    session: Annotated[Session, Depends(get_db)],
+):
+    reservation = get_locked_reservation(session, reservation_id)
+    if reservation is None:
+        raise HTTPException(status_code=404, detail="Reservation not found.")
+
+    allowed = {
+        "scheduled": {"arrived", "cancelled", "no_show"},
+        "arrived": {"departed", "scheduled"},
+        "departed": {"arrived"},
+    }
+    if data.status != reservation.status:
+        if data.status not in allowed.get(reservation.status, set()):
+            raise HTTPException(status_code=409, detail="Invalid status transition.")
+
+        table_ids = [table.id for table in reservation.tables]
+        get_locked_tables(session, table_ids)
+        now = datetime.now(UTC)
+
+        if data.status == "no_show" and now < reservation.starts_at:
+            raise HTTPException(status_code=409, detail="The reservation has not started.")
+
+        if reservation.status == "departed":
+            conflict = find_reservation_conflict(
+                session, table_ids, reservation.starts_at, reservation.ends_at,
+                exclude_reservation_id=reservation.id,
+            )
+            if conflict is not None:
+                raise HTTPException(status_code=409, detail="The reserved time has been booked again.")
+
+        record_status(reservation, data.status, now)
+        session.commit()
+        session.refresh(reservation)
+
+    return to_reservation_response(reservation)
+
+
 @router.delete("/{reservation_id}", status_code=204)
 def delete_reservation(
     reservation_id: int,
@@ -260,7 +328,12 @@ def delete_reservation(
 
     get_locked_tables(session, table_ids)
 
-    session.delete(reservation)
+    if reservation.status == "cancelled":
+        return
+    if reservation.status != "scheduled":
+        raise HTTPException(status_code=409, detail="This reservation cannot be cancelled.")
+
+    record_status(reservation, "cancelled", datetime.now(UTC))
 
     try:
         session.commit()

@@ -1,6 +1,8 @@
 from pathlib import Path
 
 import pytest
+from alembic import command
+from alembic.config import Config
 from dotenv import dotenv_values
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import create_engine, text
@@ -76,6 +78,14 @@ def test_engine(test_database_url):
                     raise RuntimeError(
                         f"Missing test database table: {table_name}"
                     )
+
+        config = Config(str(PROJECT_ROOT / "backend" / "alembic.ini"))
+        with engine.begin() as connection:
+            config.attributes["connection"] = connection
+            if connection.scalar(text("SELECT to_regclass('public.alembic_version')")) is None:
+                # Compose initializes this dedicated test database from schema.sql (0001).
+                command.stamp(config, "0001")
+            command.upgrade(config, "head")
 
         yield engine
     finally:

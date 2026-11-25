@@ -21,6 +21,7 @@ def find_reservation_conflict(
         .join(ReservationDB.tables)
         .where(
             RestaurantTableDB.id.in_(table_ids),
+            ReservationDB.status.in_(("scheduled", "arrived")),
             ReservationDB.starts_at < ends_at,
             ReservationDB.ends_at > starts_at,
         )

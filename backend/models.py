@@ -1,5 +1,18 @@
 from pydantic import BaseModel, ConfigDict, Field
 from datetime import datetime
+from typing import Literal
+
+ReservationStatus = Literal["scheduled", "arrived", "departed", "cancelled", "no_show"]
+
+
+class ReservationStatusUpdate(BaseModel):
+    status: ReservationStatus
+
+
+class ReservationStatusEvent(BaseModel):
+    previous_status: ReservationStatus
+    status: ReservationStatus
+    changed_at: datetime
 
 
 class RestaurantTable(BaseModel):
@@ -24,6 +37,10 @@ class RestaurantTableUpdate(BaseModel):
     y: float | None = None
 
 class ReservationResponse(BaseModel):
+    status: ReservationStatus
+    arrived_at: datetime | None
+    departed_at: datetime | None
+    status_history: list[ReservationStatusEvent]
     id: int
     guest_name: str
     guest_count: int

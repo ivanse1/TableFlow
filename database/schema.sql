@@ -8,6 +8,8 @@ CREATE TABLE restaurant_tables (
 
 CREATE TABLE reservations (
     id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    status VARCHAR(16) NOT NULL DEFAULT 'scheduled'
+        CHECK (status IN ('scheduled', 'arrived', 'departed', 'cancelled')),
     guest_name VARCHAR(100) NOT NULL,
     guest_count INTEGER NOT NULL CHECK (guest_count > 0),
     starts_at TIMESTAMPTZ NOT NULL,

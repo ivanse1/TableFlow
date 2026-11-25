@@ -1,6 +1,7 @@
 from sqlalchemy import Integer, Float, DateTime, ForeignKey, String
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 from datetime import datetime
+from sqlalchemy.dialects.postgresql import JSONB
 
 
 class Base(DeclarativeBase):
@@ -48,6 +49,13 @@ class ReservationDB(Base):
     id: Mapped[int] = mapped_column(
         Integer,
         primary_key=True,
+    )
+
+    status: Mapped[str] = mapped_column(String(16), server_default="scheduled")
+    arrived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    departed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    status_history: Mapped[list[dict[str, str]]] = mapped_column(
+        JSONB, server_default="[]"
     )
 
     guest_name: Mapped[str] = mapped_column(
