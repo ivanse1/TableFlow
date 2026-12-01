@@ -7,6 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from dependencies import get_db
+from routers.auth import CurrentAccount
 from db_models import ReservationDB
 from models import (
     ReservationCreate,
@@ -46,8 +47,11 @@ def to_reservation_response(
 @router.get("", response_model=list[ReservationResponse])
 def get_reservations(
     session: Annotated[Session, Depends(get_db)],
+    account: CurrentAccount,
 ):
-    statement = select(ReservationDB).order_by(
+    statement = select(ReservationDB).where(
+        ReservationDB.restaurant_id == account.restaurant_id
+    ).order_by(
         ReservationDB.starts_at
     )
 
@@ -67,6 +71,7 @@ def get_reservations(
 def create_reservation(
     reservation_data: ReservationCreate,
     session: Annotated[Session, Depends(get_db)],
+    account: CurrentAccount,
 ):
     if reservation_data.ends_at <= reservation_data.starts_at:
         raise HTTPException(
@@ -82,7 +87,7 @@ def create_reservation(
             detail="Duplicate table IDs.",
         )
 
-    tables = get_locked_tables(session, table_ids)
+    tables = get_locked_tables(session, table_ids, account.restaurant_id)
 
     if len(tables) != len(table_ids):
         raise HTTPException(
@@ -95,6 +100,7 @@ def create_reservation(
         table_ids,
         reservation_data.starts_at,
         reservation_data.ends_at,
+        restaurant_id=account.restaurant_id,
     )
 
     if conflict is not None:
@@ -104,6 +110,7 @@ def create_reservation(
         )
 
     reservation = ReservationDB(
+        restaurant_id=account.restaurant_id,
         guest_name=reservation_data.guest_name,
         guest_count=reservation_data.guest_count,
         starts_at=reservation_data.starts_at,
@@ -133,10 +140,12 @@ def update_reservation(
     reservation_id: int,
     update_data: ReservationUpdate,
     session: Annotated[Session, Depends(get_db)],
+    account: CurrentAccount,
 ):
     reservation = get_locked_reservation(
         session,
         reservation_id,
+        account.restaurant_id,
     )
 
     if reservation is None:
@@ -188,6 +197,7 @@ def update_reservation(
     locked_tables = get_locked_tables(
         session,
         affected_table_ids,
+        account.restaurant_id,
     )
 
     tables_by_id = {
@@ -215,6 +225,7 @@ def update_reservation(
         new_start,
         new_end,
         exclude_reservation_id=reservation_id,
+        restaurant_id=account.restaurant_id,
     )
 
     if conflict is not None:
@@ -269,8 +280,9 @@ def update_reservation_status(
     reservation_id: int,
     data: ReservationStatusUpdate,
     session: Annotated[Session, Depends(get_db)],
+    account: CurrentAccount,
 ):
-    reservation = get_locked_reservation(session, reservation_id)
+    reservation = get_locked_reservation(session, reservation_id, account.restaurant_id)
     if reservation is None:
         raise HTTPException(status_code=404, detail="Reservation not found.")
 
@@ -278,22 +290,24 @@ def update_reservation_status(
         "scheduled": {"arrived", "cancelled", "no_show"},
         "arrived": {"departed", "scheduled"},
         "departed": {"arrived"},
+        "no_show": {"scheduled"},
     }
     if data.status != reservation.status:
         if data.status not in allowed.get(reservation.status, set()):
             raise HTTPException(status_code=409, detail="Invalid status transition.")
 
         table_ids = [table.id for table in reservation.tables]
-        get_locked_tables(session, table_ids)
+        get_locked_tables(session, table_ids, account.restaurant_id)
         now = datetime.now(UTC)
 
         if data.status == "no_show" and now < reservation.starts_at:
             raise HTTPException(status_code=409, detail="The reservation has not started.")
 
-        if reservation.status == "departed":
+        if reservation.status in {"departed", "no_show"}:
             conflict = find_reservation_conflict(
                 session, table_ids, reservation.starts_at, reservation.ends_at,
                 exclude_reservation_id=reservation.id,
+                restaurant_id=account.restaurant_id,
             )
             if conflict is not None:
                 raise HTTPException(status_code=409, detail="The reserved time has been booked again.")
@@ -309,10 +323,12 @@ def update_reservation_status(
 def delete_reservation(
     reservation_id: int,
     session: Annotated[Session, Depends(get_db)],
+    account: CurrentAccount,
 ):
     reservation = get_locked_reservation(
         session,
         reservation_id,
+        account.restaurant_id,
     )
 
     if reservation is None:
@@ -326,7 +342,7 @@ def delete_reservation(
         for table in reservation.tables
     ]
 
-    get_locked_tables(session, table_ids)
+    get_locked_tables(session, table_ids, account.restaurant_id)
 
     if reservation.status == "cancelled":
         return

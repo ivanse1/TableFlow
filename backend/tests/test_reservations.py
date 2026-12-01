@@ -159,8 +159,19 @@ async def test_no_show_requires_started_reservation(client, table_ids, year, exp
     assert response.status_code == expected, response.text
     if expected == 200:
         assert response.json()["status"] == "no_show"
+
+        restored = await client.patch(path, json={"status": "scheduled"})
+        assert restored.status_code == 200, restored.text
+        assert restored.json()["status"] == "scheduled"
+        event = restored.json()["status_history"][-1]
+        assert (event["previous_status"], event["status"]) == ("no_show", "scheduled")
+
+        marked_again = await client.patch(path, json={"status": "no_show"})
+        assert marked_again.status_code == 200, marked_again.text
         replacement = await client.post("/api/reservations", json=payload)
         assert replacement.status_code == 201, replacement.text
+        blocked = await client.patch(path, json={"status": "scheduled"})
+        assert blocked.status_code == 409
 
 
 @pytest.mark.parametrize(

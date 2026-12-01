@@ -7,6 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from dependencies import get_db
+from routers.auth import CurrentAccount
 from db_models import RestaurantTableDB
 from models import (
     RestaurantTable,
@@ -22,8 +23,11 @@ router = APIRouter(
 @router.get("", response_model=list[RestaurantTable])
 def get_tables(
     session: Annotated[Session, Depends(get_db)],
+    account: CurrentAccount,
 ):
-    statement = select(RestaurantTableDB).order_by(
+    statement = select(RestaurantTableDB).where(
+        RestaurantTableDB.restaurant_id == account.restaurant_id
+    ).order_by(
         RestaurantTableDB.number
     )
     return session.scalars(statement).all()
@@ -37,8 +41,10 @@ def get_tables(
 def create_table(
     table_data: RestaurantTableCreate,
     session: Annotated[Session, Depends(get_db)],
+    account: CurrentAccount,
 ):
-    table = RestaurantTableDB(**table_data.model_dump())
+    require_table_manager(account.role)
+    table = RestaurantTableDB(restaurant_id=account.restaurant_id, **table_data.model_dump())
 
     session.add(table)
 
@@ -67,8 +73,13 @@ def update_table(
     table_id: int,
     table_data: RestaurantTableUpdate,
     session: Annotated[Session, Depends(get_db)],
+    account: CurrentAccount,
 ):
-    table = session.get(RestaurantTableDB, table_id)
+    require_table_manager(account.role)
+    table = session.scalar(select(RestaurantTableDB).where(
+        RestaurantTableDB.id == table_id,
+        RestaurantTableDB.restaurant_id == account.restaurant_id,
+    ))
 
     if table is None:
         raise HTTPException(
@@ -108,8 +119,13 @@ def update_table(
 def delete_table(
     table_id: int,
     session: Annotated[Session, Depends(get_db)],
+    account: CurrentAccount,
 ):
-    table = session.get(RestaurantTableDB, table_id)
+    require_table_manager(account.role)
+    table = session.scalar(select(RestaurantTableDB).where(
+        RestaurantTableDB.id == table_id,
+        RestaurantTableDB.restaurant_id == account.restaurant_id,
+    ))
 
     if table is None:
         raise HTTPException(
@@ -127,3 +143,7 @@ def delete_table(
             status_code=409,
             detail="Cannot delete a table with existing references.",
         )
+
+def require_table_manager(role: str) -> None:
+    if role not in {"owner", "manager"}:
+        raise HTTPException(status_code=403, detail="Table management requires a manager or owner.")

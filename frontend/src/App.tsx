@@ -483,6 +483,12 @@ export default function App() {
                   Undo arrival
                 </button>
               )}
+              {editingReservation.status === "no_show" && (
+                <button type="button" disabled={cancellingId !== null}
+                  onClick={() => void handleReservationStatus(editingReservation, "scheduled")}>
+                  Undo no-show
+                </button>
+              )}
               {editingReservation.status === "departed" && (
                 <button type="button" disabled={cancellingId !== null}
                   onClick={() => void handleReservationStatus(editingReservation, "arrived")}>

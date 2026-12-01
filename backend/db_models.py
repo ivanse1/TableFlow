@@ -1,4 +1,4 @@
-from sqlalchemy import Integer, Float, DateTime, ForeignKey, String
+from sqlalchemy import Integer, Float, DateTime, ForeignKey, String, UniqueConstraint, CheckConstraint, Identity, Text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 from datetime import datetime
 from sqlalchemy.dialects.postgresql import JSONB
@@ -8,8 +8,22 @@ class Base(DeclarativeBase):
     pass
 
 
+class RestaurantDB(Base):
+    __tablename__ = "restaurants"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(100))
+
+
 class RestaurantTableDB(Base):
     __tablename__ = "restaurant_tables"
+    __table_args__ = (
+        UniqueConstraint("restaurant_id", "number", name="uq_restaurant_tables_restaurant_number"),
+    )
+
+    restaurant_id: Mapped[int] = mapped_column(
+        ForeignKey("restaurants.id"), server_default="1", index=True
+    )
 
     id: Mapped[int] = mapped_column(
         Integer,
@@ -19,7 +33,6 @@ class RestaurantTableDB(Base):
     number: Mapped[int] = mapped_column(
         Integer,
         nullable=False,
-        unique=True
     )
 
     capacity: Mapped[int] = mapped_column(
@@ -45,6 +58,10 @@ class RestaurantTableDB(Base):
 
 class ReservationDB(Base):
     __tablename__ = "reservations"
+
+    restaurant_id: Mapped[int] = mapped_column(
+        ForeignKey("restaurants.id"), server_default="1", index=True
+    )
 
     id: Mapped[int] = mapped_column(
         Integer,
@@ -96,3 +113,50 @@ class ReservationTableDB(Base):
         ForeignKey("restaurant_tables.id"),
         primary_key=True,
     )
+
+class StaffAccountDB(Base):
+    __tablename__ = "staff_accounts"
+    __table_args__ = (
+        CheckConstraint(
+            "role IN ('owner', 'manager', 'staff')",
+            name="valid_staff_role",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Identity(), primary_key=True)
+    email: Mapped[str] = mapped_column(String(254), unique=True)
+    password_hash: Mapped[str] = mapped_column(Text)
+    restaurant_id: Mapped[int] = mapped_column(
+        ForeignKey("restaurants.id"), index=True
+    )
+    role: Mapped[str] = mapped_column(String(16))
+
+
+class RestaurantMembershipDB(Base):
+    """Legacy data retained from revision 0004."""
+
+    __tablename__ = "restaurant_memberships"
+    __table_args__ = (
+        CheckConstraint(
+            "role IN ('owner', 'manager', 'staff')",
+            name="valid_membership_role",
+        ),
+    )
+
+    restaurant_id: Mapped[int] = mapped_column(
+        ForeignKey("restaurants.id"), primary_key=True
+    )
+    account_id: Mapped[int] = mapped_column(
+        ForeignKey("staff_accounts.id"), primary_key=True, index=True
+    )
+    role: Mapped[str] = mapped_column(String(16))
+
+
+class StaffSessionDB(Base):
+    __tablename__ = "staff_sessions"
+
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    account_id: Mapped[int] = mapped_column(
+        ForeignKey("staff_accounts.id", ondelete="CASCADE"), index=True
+    )
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

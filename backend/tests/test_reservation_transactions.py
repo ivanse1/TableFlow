@@ -1,3 +1,4 @@
+from types import SimpleNamespace
 from datetime import datetime
 
 import pytest
@@ -71,6 +72,7 @@ def test_patch_validates_against_latest_reservation(
                     )
                 ),
                 session=fresh_session,
+                account=SimpleNamespace(restaurant_id=1),
             )
 
         with pytest.raises(HTTPException) as error:
@@ -82,6 +84,7 @@ def test_patch_validates_against_latest_reservation(
                     )
                 ),
                 session=stale_session,
+                account=SimpleNamespace(restaurant_id=1),
             )
 
         assert error.value.status_code == 422
@@ -110,6 +113,7 @@ def test_reservation_lock_blocks_another_writer(
         reservation = get_locked_reservation(
             first_session,
             reservation_id,
+            1,
         )
 
         assert reservation is not None

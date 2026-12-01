@@ -113,6 +113,11 @@ async def client(db_session, test_database_url, monkeypatch):
 
     from dependencies import get_db
     from main import app
+    from routers.auth import current_account
+    from types import SimpleNamespace
+
+    monkeypatch.setitem(app.dependency_overrides, current_account,
+                        lambda: SimpleNamespace(restaurant_id=1, role='owner'))
 
     def override_get_db():
         yield db_session
