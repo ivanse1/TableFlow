@@ -79,3 +79,34 @@ async def test_restaurant_access(client, db_session, monkeypatch):
         "number": 9, "capacity": 4, "x": 0, "y": 0,
     })
     assert denied.status_code == 403
+
+
+@pytest.mark.anyio
+async def test_browser_session_requires_trusted_origin(client, db_session, monkeypatch):
+    from main import app
+    from routers.auth import current_account
+
+    monkeypatch.delitem(app.dependency_overrides, current_account)
+    password = "test-only-staff-password"
+    account = StaffAccountDB(
+        email="browser@example.test", password_hash=hash_password(password),
+        restaurant_id=1, role="staff",
+    )
+    db_session.add(account)
+    db_session.commit()
+    data = {"email": account.email, "password": password}
+    trusted = {"Origin": "http://127.0.0.1:5173"}
+    foreign = {"Origin": "https://example.test"}
+
+    rejected = await client.post("/api/auth/browser-login", json=data, headers=foreign)
+    assert rejected.status_code == 403
+    response = await client.post("/api/auth/browser-login", json=data, headers=trusted)
+    assert response.status_code == 204
+    assert response.content == b""
+    assert "httponly" in response.headers["set-cookie"].lower()
+    assert "samesite=strict" in response.headers["set-cookie"].lower()
+    assert response.headers["access-control-allow-credentials"] == "true"
+    assert (await client.get("/api/tables", headers=trusted)).status_code == 200
+    assert (await client.post("/api/auth/logout", headers=foreign)).status_code == 403
+    assert (await client.post("/api/auth/logout", headers=trusted)).status_code == 204
+    assert (await client.get("/api/auth/me", headers=trusted)).status_code == 401

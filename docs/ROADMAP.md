@@ -27,6 +27,6 @@
 
 - Step 1 complete: Alembic baseline applied and subsequent revisions verified.
 - Step 2 complete: visit timestamps, status filters and history, including undo for arrival, departure, and no-show.
-- Step 3 backend checkpoint complete: restaurants, single-restaurant staff accounts, owner provisioning, server sessions and restaurant-scoped API access. Browser login, temporary password changes, staff management and shared tablet access remain pending.
+- Step 3 backend checkpoint complete: restaurants, single-restaurant staff accounts, owner provisioning, server sessions and restaurant-scoped API access. Browser login and logout with an HttpOnly cookie and trusted-origin checks are complete. Temporary password changes, staff management and shared tablet access remain pending.
 
 Record each completed step here and commit and push its verified changes to the agreed repository.

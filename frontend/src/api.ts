@@ -1,12 +1,49 @@
 import type { Reservation, RestaurantTable, ReservationCreate, ReservationUpdate } from "./types";
 
-const API_URL = "http://127.0.0.1:8765/api";
+const API_URL = `http://${window.location.hostname}:8765/api`;
+
+export const SESSION_EXPIRED = "tableflow-session-expired";
+
+async function request(path: string, options?: RequestInit): Promise<Response> {
+  const response = await fetch(`${API_URL}${path}`, {
+    ...options,
+    credentials: "include",
+  });
+  if (response.status === 401 && path !== "/auth/browser-login") {
+    window.dispatchEvent(new Event(SESSION_EXPIRED));
+  }
+  return response;
+}
+
+export type Account = { id: number; email: string; restaurant_id: number; role: string };
+
+export function getAccount(signal: AbortSignal) {
+  return getJson<Account>("/auth/me", signal);
+}
+
+export async function signIn(email: string, password: string) {
+  const response = await request("/auth/browser-login", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email, password }),
+  });
+  if (!response.ok) {
+    throw new Error(response.status === 401 ? "Invalid email or password." : "Unable to sign in.");
+  }
+}
+
+export async function signOut() {
+  const response = await request("/auth/logout", { method: "POST" });
+  if (!response.ok && response.status !== 401) {
+    throw new Error("Unable to sign out.");
+  }
+}
 
 async function getJson<T>(
   path: string,
   signal: AbortSignal,
 ): Promise<T> {
-  const response = await fetch(`${API_URL}${path}`, { signal });
+  const response = await request(path, { signal });
 
   if (!response.ok) {
     throw new Error(
@@ -30,7 +67,7 @@ async function saveReservation(
   method: "POST" | "PATCH",
   payload: ReservationCreate | ReservationUpdate,
 ): Promise<Reservation> {
-  const response = await fetch(`${API_URL}${path}`, {
+  const response = await request(path, {
     method,
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
@@ -69,7 +106,7 @@ export async function updateReservationStatus(
   id: number,
   status: Reservation["status"],
 ): Promise<Reservation> {
-  const response = await fetch(`${API_URL}/reservations/${id}/status`, {
+  const response = await request(`/reservations/${id}/status`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ status }),

@@ -3,7 +3,7 @@ from hashlib import scrypt, sha256
 from secrets import compare_digest, token_urlsafe
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field
 from sqlalchemy import select
@@ -13,6 +13,10 @@ from db_models import StaffAccountDB, StaffSessionDB
 from dependencies import get_db
 
 router = APIRouter(prefix="/api/auth", tags=["Authentication"])
+BROWSER_ORIGINS = ["http://127.0.0.1:5173", "http://localhost:5173"]
+SESSION_COOKIE = "tableflow_session"
+SESSION_HOURS = 8
+
 bearer = HTTPBearer(auto_error=False)
 DB = Annotated[Session, Depends(get_db)]
 
@@ -54,17 +58,29 @@ def verify_password(password: str, stored_hash: str | None) -> bool:
         return False
 
 
+def require_browser_origin(request: Request) -> None:
+    if request.headers.get("origin") not in BROWSER_ORIGINS:
+        raise HTTPException(403, "Untrusted request origin.")
+
+
 def token_digest(token: str) -> str:
     return sha256(token.encode("utf-8")).hexdigest()
 
 
 def current_session(
+    request: Request,
     db: DB,
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
 ) -> StaffSessionDB:
-    if credentials is None:
+    if credentials is not None:
+        token = credentials.credentials
+    else:
+        token = request.cookies.get(SESSION_COOKIE)
+        if token and request.method not in {"GET", "HEAD", "OPTIONS"}:
+            require_browser_origin(request)
+    if not token:
         raise invalid_credentials()
-    session = db.get(StaffSessionDB, token_digest(credentials.credentials))
+    session = db.get(StaffSessionDB, token_digest(token))
     if session is None or session.expires_at <= datetime.now(UTC):
         raise invalid_credentials()
     return session
@@ -85,10 +101,30 @@ def login(data: LoginRequest, db: DB) -> TokenResponse:
     db.add(StaffSessionDB(
         token_hash=token_digest(token),
         account_id=account.id,
-        expires_at=datetime.now(UTC) + timedelta(hours=8),
+        expires_at=datetime.now(UTC) + timedelta(hours=SESSION_HOURS),
     ))
     db.commit()
     return TokenResponse(access_token=token)
+
+
+@router.post("/browser-login", status_code=204)
+def browser_login(data: LoginRequest, db: DB, request: Request, response: Response) -> None:
+    require_browser_origin(request)
+    token = login(data, db).access_token
+    previous = request.cookies.get(SESSION_COOKIE)
+    if previous:
+        old_session = db.get(StaffSessionDB, token_digest(previous))
+        if old_session is not None:
+            db.delete(old_session)
+            db.commit()
+    response.set_cookie(
+        SESSION_COOKIE, token,
+        max_age=SESSION_HOURS * 3600,
+        httponly=True,
+        secure=request.url.scheme == "https",
+        samesite="strict",
+        path="/api",
+    )
 
 
 def current_account(db: DB, session: ActiveSession) -> StaffAccountDB:
@@ -110,6 +146,7 @@ def me(account: CurrentAccount) -> AccountResponse:
 
 
 @router.post("/logout", status_code=204)
-def logout(db: DB, session: ActiveSession) -> None:
+def logout(db: DB, session: ActiveSession, response: Response) -> None:
     db.delete(session)
     db.commit()
+    response.delete_cookie(SESSION_COOKIE, path="/api")

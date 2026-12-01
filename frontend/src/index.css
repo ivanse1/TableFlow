@@ -537,3 +537,6 @@ h3 {
   outline: 2px solid #185d50;
   outline-offset: 2px;
 }
+
+.sign-in { max-width: 420px; margin: 8vh auto; padding: 16px; }
+.sign-in .form-fields { grid-template-columns: 1fr; }
