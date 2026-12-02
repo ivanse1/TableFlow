@@ -3,6 +3,7 @@ import type { FormEvent } from "react";
 import { changePassword, getAccount, SESSION_EXPIRED, signIn, signOut } from "./api";
 import type { Account } from "./api";
 import App from "./App";
+import StaffCreateForm from "./StaffCreateForm";
 
 export default function SessionGate() {
   const [account, setAccount] = useState<Account | null>(null);
@@ -105,6 +106,9 @@ export default function SessionGate() {
           )}
           <button type="button" disabled={busy} onClick={() => void logout()}>Sign out</button>
         </form>
+        {!account.password_change_required && (account.role === "owner" || account.role === "manager") && (
+          <StaffCreateForm canCreateManager={account.role === "owner"} />
+        )}
       </main>
     );
   }

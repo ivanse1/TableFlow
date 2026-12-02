@@ -44,6 +44,19 @@ export async function changePassword(currentPassword: string, newPassword: strin
   }
 }
 
+export async function createStaff(email: string, role: string, temporaryPassword: string): Promise<Account> {
+  const response = await request("/staff", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email, role, temporary_password: temporaryPassword }),
+  });
+  if (!response.ok) {
+    const body = await response.json().catch(() => null);
+    throw new Error(typeof body?.detail === "string" ? body.detail : "Unable to create the account. Check the form and try again.");
+  }
+  return response.json() as Promise<Account>;
+}
+
 export async function signOut() {
   const response = await request("/auth/logout", { method: "POST" });
   if (!response.ok && response.status !== 401) {
