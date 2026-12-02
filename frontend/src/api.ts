@@ -15,7 +15,7 @@ async function request(path: string, options?: RequestInit): Promise<Response> {
   return response;
 }
 
-export type Account = { id: number; email: string; restaurant_id: number; role: string };
+export type Account = { id: number; email: string; restaurant_id: number; role: string; password_change_required: boolean };
 
 export function getAccount(signal: AbortSignal) {
   return getJson<Account>("/auth/me", signal);
@@ -29,6 +29,18 @@ export async function signIn(email: string, password: string) {
   });
   if (!response.ok) {
     throw new Error(response.status === 401 ? "Invalid email or password." : "Unable to sign in.");
+  }
+}
+
+export async function changePassword(currentPassword: string, newPassword: string) {
+  const response = await request("/auth/password", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ current_password: currentPassword, new_password: newPassword }),
+  });
+  if (!response.ok) {
+    const body = await response.json().catch(() => null);
+    throw new Error(typeof body?.detail === "string" ? body.detail : "Unable to change password.");
   }
 }
 

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
-import { getAccount, SESSION_EXPIRED, signIn, signOut } from "./api";
+import { changePassword, getAccount, SESSION_EXPIRED, signIn, signOut } from "./api";
 import type { Account } from "./api";
 import App from "./App";
 
@@ -9,11 +9,14 @@ export default function SessionGate() {
   const [checking, setChecking] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [notice, setNotice] = useState("");
 
   useEffect(() => {
     const controller = new AbortController();
     function expire() {
       setAccount(null);
+      setProfileOpen(false);
       setChecking(false);
     }
     window.addEventListener(SESSION_EXPIRED, expire);
@@ -37,6 +40,7 @@ export default function SessionGate() {
     setBusy(true);
     setError("");
     try {
+      setNotice("");
       await signIn(String(fields.get("email")), String(fields.get("password")));
       setAccount(await getAccount(new AbortController().signal));
     } catch (failure) {
@@ -52,6 +56,7 @@ export default function SessionGate() {
     try {
       await signOut();
       setAccount(null);
+      setProfileOpen(false);
     } catch {
       setError("Unable to sign out.");
     } finally {
@@ -59,15 +64,59 @@ export default function SessionGate() {
     }
   }
 
+  async function submitPassword(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const fields = new FormData(event.currentTarget);
+    const newPassword = String(fields.get("new-password"));
+    setError("");
+    if (newPassword !== fields.get("confirm-password")) {
+      setError("New passwords do not match.");
+      return;
+    }
+    setBusy(true);
+    try {
+      await changePassword(String(fields.get("current-password")), newPassword);
+      setAccount(null);
+      setProfileOpen(false);
+      setNotice("Password changed. Sign in with your new password.");
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "Unable to change password.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   if (checking) return <p role="status">Checking session…</p>;
 
+  if (account && (account.password_change_required || profileOpen)) {
+    return (
+      <main className="sign-in">
+        <h1>Profile</h1>
+        <p>{account.email} · {account.role}</p>
+        {account.password_change_required && <p>Change your temporary password to continue.</p>}
+        <form className="panel form-fields" onSubmit={(event) => void submitPassword(event)}>
+          <label>Current password <input type="password" name="current-password" autoComplete="current-password" maxLength={128} required /></label>
+          <label>New password <input type="password" name="new-password" autoComplete="new-password" minLength={12} maxLength={128} required /></label>
+          <label>Confirm new password <input type="password" name="confirm-password" autoComplete="new-password" minLength={12} maxLength={128} required /></label>
+          <button type="submit" disabled={busy}>Change password</button>
+          {error && <p role="alert">{error}</p>}
+          {!account.password_change_required && (
+            <button type="button" disabled={busy} onClick={() => { setError(""); setProfileOpen(false); }}>Back to reservations</button>
+          )}
+          <button type="button" disabled={busy} onClick={() => void logout()}>Sign out</button>
+        </form>
+      </main>
+    );
+  }
+
   if (account) {
-    return <App accountEmail={account.email} onLogout={() => void logout()} logoutPending={busy} logoutError={error} />;
+    return <App accountEmail={account.email} onProfile={() => { setError(""); setProfileOpen(true); }} onLogout={() => void logout()} logoutPending={busy} logoutError={error} />;
   }
 
   return (
     <main className="sign-in">
       <h1>TableFlow</h1>
+      {notice && <p role="status">{notice}</p>}
       <form className="panel form-fields" onSubmit={(event) => void submit(event)}>
         <label>Email <input type="email" name="email" autoComplete="username" required /></label>
         <label>Password <input type="password" name="password" autoComplete="current-password" required /></label>

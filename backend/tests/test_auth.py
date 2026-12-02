@@ -13,7 +13,7 @@ async def test_login_profile_and_logout(client, db_session, monkeypatch):
     password = "test-only-staff-password"
     account = StaffAccountDB(
         email="staff@example.test", password_hash=hash_password(password),
-        restaurant_id=1, role="staff",
+        restaurant_id=1, role="staff", password_change_required=False,
     )
     db_session.add(account)
     db_session.commit()
@@ -28,6 +28,7 @@ async def test_login_profile_and_logout(client, db_session, monkeypatch):
     profile = await client.get("/api/auth/me", headers=headers)
     assert profile.json() == {
         "id": account.id, "email": account.email, "restaurant_id": 1, "role": "staff",
+        "password_change_required": False,
     }
     assert (await client.post("/api/auth/logout", headers=headers)).status_code == 204
     assert (await client.get("/api/auth/me", headers=headers)).status_code == 401
@@ -53,7 +54,7 @@ async def test_restaurant_access(client, db_session, monkeypatch):
     password = "test-only-staff-password"
     account = StaffAccountDB(
         email="manager@example.test", password_hash=hash_password(password),
-        restaurant_id=1, role="manager",
+        restaurant_id=1, role="manager", password_change_required=False,
     )
     db_session.add(account)
     db_session.commit()
@@ -90,7 +91,7 @@ async def test_browser_session_requires_trusted_origin(client, db_session, monke
     password = "test-only-staff-password"
     account = StaffAccountDB(
         email="browser@example.test", password_hash=hash_password(password),
-        restaurant_id=1, role="staff",
+        restaurant_id=1, role="staff", password_change_required=False,
     )
     db_session.add(account)
     db_session.commit()
@@ -110,3 +111,45 @@ async def test_browser_session_requires_trusted_origin(client, db_session, monke
     assert (await client.post("/api/auth/logout", headers=foreign)).status_code == 403
     assert (await client.post("/api/auth/logout", headers=trusted)).status_code == 204
     assert (await client.get("/api/auth/me", headers=trusted)).status_code == 401
+
+@pytest.mark.anyio
+async def test_temporary_password_blocks_work_and_change_revokes_sessions(client, db_session, monkeypatch):
+    from main import app
+    from routers.auth import current_account
+
+    monkeypatch.delitem(app.dependency_overrides, current_account)
+    password = "temporary-staff-password"
+    account = StaffAccountDB(
+        email="temporary@example.test", password_hash=hash_password(password),
+        restaurant_id=1, role="staff",
+    )
+    db_session.add(account)
+    db_session.commit()
+    data = {"email": account.email, "password": password}
+    origin = {"Origin": "http://127.0.0.1:5173"}
+
+    bearer_login = await client.post("/api/auth/login", json=data)
+    assert bearer_login.status_code == 200
+    bearer = {"Authorization": f"Bearer {bearer_login.json()['access_token']}"}
+    assert (await client.post("/api/auth/browser-login", json=data, headers=origin)).status_code == 204
+    assert (await client.get("/api/auth/me")).json()["password_change_required"] is True
+    assert (await client.get("/api/tables")).status_code == 403
+    assert (await client.get("/api/reservations", headers=bearer)).status_code == 403
+
+    change = {"current_password": password, "new_password": "updated-staff-password"}
+    assert (await client.post("/api/auth/password", json=change)).status_code == 403
+    wrong = {**change, "current_password": "incorrect"}
+    assert (await client.post("/api/auth/password", json=wrong, headers=origin)).status_code == 400
+    same = {**change, "new_password": password}
+    assert (await client.post("/api/auth/password", json=same, headers=origin)).status_code == 400
+
+    response = await client.post("/api/auth/password", json=change, headers=origin)
+    assert response.status_code == 204
+    assert "Max-Age=0" in response.headers["set-cookie"]
+    assert (await client.get("/api/auth/me")).status_code == 401
+    assert (await client.get("/api/auth/me", headers=bearer)).status_code == 401
+    assert (await client.post("/api/auth/login", json=data)).status_code == 401
+    data["password"] = change["new_password"]
+    assert (await client.post("/api/auth/browser-login", json=data, headers=origin)).status_code == 204
+    assert (await client.get("/api/auth/me")).json()["password_change_required"] is False
+    assert (await client.get("/api/tables")).status_code == 200

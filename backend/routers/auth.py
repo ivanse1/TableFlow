@@ -6,11 +6,12 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from db_models import StaffAccountDB, StaffSessionDB
 from dependencies import get_db
+from onboard_restaurant import hash_password
 
 router = APIRouter(prefix="/api/auth", tags=["Authentication"])
 BROWSER_ORIGINS = ["http://127.0.0.1:5173", "http://localhost:5173"]
@@ -36,6 +37,12 @@ class AccountResponse(BaseModel):
     email: str
     restaurant_id: int
     role: str
+    password_change_required: bool
+
+
+class PasswordChange(BaseModel):
+    current_password: str = Field(min_length=1, max_length=128)
+    new_password: str = Field(min_length=12, max_length=128)
 
 
 def invalid_credentials():
@@ -93,7 +100,7 @@ ActiveSession = Annotated[StaffSessionDB, Depends(current_session)]
 def login(data: LoginRequest, db: DB) -> TokenResponse:
     account = db.scalar(select(StaffAccountDB).where(
         StaffAccountDB.email == data.email.strip().lower(),
-    ))
+    ).with_for_update())
     if not verify_password(data.password, account.password_hash if account else None) or account is None:
         raise invalid_credentials()
 
@@ -127,10 +134,19 @@ def browser_login(data: LoginRequest, db: DB, request: Request, response: Respon
     )
 
 
-def current_account(db: DB, session: ActiveSession) -> StaffAccountDB:
+def session_account(db: DB, session: ActiveSession) -> StaffAccountDB:
     account = db.get(StaffAccountDB, session.account_id)
     if account is None:
         raise invalid_credentials()
+    return account
+
+
+SessionAccount = Annotated[StaffAccountDB, Depends(session_account)]
+
+
+def current_account(account: SessionAccount) -> StaffAccountDB:
+    if account.password_change_required:
+        raise HTTPException(403, "Change your temporary password first.")
     return account
 
 
@@ -138,11 +154,33 @@ CurrentAccount = Annotated[StaffAccountDB, Depends(current_account)]
 
 
 @router.get("/me")
-def me(account: CurrentAccount) -> AccountResponse:
+def me(account: SessionAccount) -> AccountResponse:
     return AccountResponse(
         id=account.id, email=account.email,
         restaurant_id=account.restaurant_id, role=account.role,
+        password_change_required=account.password_change_required,
     )
+
+
+@router.post("/password", status_code=204)
+def change_password(data: PasswordChange, db: DB, session: ActiveSession, response: Response) -> None:
+    account = db.scalar(select(StaffAccountDB).where(
+        StaffAccountDB.id == session.account_id,
+    ).with_for_update())
+    if account is None or db.scalar(select(StaffSessionDB.token_hash).where(
+        StaffSessionDB.token_hash == session.token_hash,
+    )) is None or session.expires_at <= datetime.now(UTC):
+        raise invalid_credentials()
+    if not verify_password(data.current_password, account.password_hash):
+        raise HTTPException(400, "Current password is incorrect.")
+    if data.current_password == data.new_password:
+        raise HTTPException(400, "Choose a different password.")
+
+    account.password_hash = hash_password(data.new_password)
+    account.password_change_required = False
+    db.execute(delete(StaffSessionDB).where(StaffSessionDB.account_id == account.id))
+    db.commit()
+    response.delete_cookie(SESSION_COOKIE, path="/api")
 
 
 @router.post("/logout", status_code=204)

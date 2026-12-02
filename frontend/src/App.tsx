@@ -108,12 +108,13 @@ function ReservationList({
 
 type AppProps = {
   accountEmail: string;
+  onProfile: () => void;
   onLogout: () => void;
   logoutPending: boolean;
   logoutError: string;
 };
 
-export default function App({ accountEmail, onLogout, logoutPending, logoutError }: AppProps) {
+export default function App({ accountEmail, onProfile, onLogout, logoutPending, logoutError }: AppProps) {
   const [state, setState] = useState<LoadState>({
     status: "loading",
   });
@@ -302,7 +303,7 @@ export default function App({ accountEmail, onLogout, logoutPending, logoutError
           {state.status === "loading" ? "Loading…" : "Refresh"}
         </button>
         <div>
-          <p>{accountEmail}</p>
+          <button type="button" onClick={onProfile}>{accountEmail} · Profile</button>
           <button type="button" disabled={logoutPending} onClick={onLogout}>Sign out</button>
           {logoutError && <p role="alert">{logoutError}</p>}
         </div>

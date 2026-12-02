@@ -23,10 +23,11 @@
 - Step 3: enforce a change of temporary passwords and revoke old sessions after a password change.
 - Before the network pilot (step 7): enable HTTPS and Secure cookies, rate-limit login attempts, and keep passwords and tokens out of logs.
 
-### Progress through 2026-12-01
+### Progress through 2026-12-02
 
 - Step 1 complete: Alembic baseline applied and subsequent revisions verified.
 - Step 2 complete: visit timestamps, status filters and history, including undo for arrival, departure, and no-show.
-- Step 3 backend checkpoint complete: restaurants, single-restaurant staff accounts, owner provisioning, server sessions and restaurant-scoped API access. Browser login and logout with an HttpOnly cookie and trusted-origin checks are complete. Temporary password changes, staff management and shared tablet access remain pending.
+- Step 3 backend checkpoint complete: restaurants, single-restaurant staff accounts, owner provisioning, server sessions and restaurant-scoped API access. Browser login and logout with an HttpOnly cookie and trusted-origin checks are complete. Staff management and shared tablet access remain pending.
+- Step 3 account checkpoint complete: the profile requires a password change before opening restaurant data. Password changes revoke every active session and require signing in again.
 
 Record each completed step here and commit and push its verified changes to the agreed repository.
