@@ -17,7 +17,7 @@ async function request(path: string, options?: RequestInit): Promise<Response> {
 
 export type Account = { id: number; email: string; restaurant_id: number; role: string; password_change_required: boolean };
 
-export type SessionProfile = Account & { time_zone: string };
+export type SessionProfile = Account & { time_zone: string; restaurant_address: string | null };
 
 export function getAccount(signal: AbortSignal) {
   return getJson<SessionProfile>("/auth/me", signal);
@@ -57,19 +57,6 @@ export async function createStaff(email: string, role: string, temporaryPassword
     throw new Error(typeof body?.detail === "string" ? body.detail : "Unable to create the account. Check the form and try again.");
   }
   return response.json() as Promise<Account>;
-}
-
-export async function updateRestaurantTimeZone(timeZone: string): Promise<{ time_zone: string }> {
-  const response = await request("/restaurant/time-zone", {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ time_zone: timeZone }),
-  });
-  if (!response.ok) {
-    const body = await response.json().catch(() => null);
-    throw new Error(typeof body?.detail === "string" ? body.detail : "Unable to update the restaurant time zone.");
-  }
-  return response.json();
 }
 
 export async function signOut() {

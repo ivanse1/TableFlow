@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
-import { changePassword, getAccount, SESSION_EXPIRED, signIn, signOut, updateRestaurantTimeZone } from "./api";
+import { changePassword, getAccount, SESSION_EXPIRED, signIn, signOut } from "./api";
 import type { SessionProfile } from "./api";
 import App from "./App";
 import StaffCreateForm from "./StaffCreateForm";
@@ -12,7 +12,6 @@ export default function SessionGate() {
   const [error, setError] = useState("");
   const [profileOpen, setProfileOpen] = useState(false);
   const [notice, setNotice] = useState("");
-  const [settingsMessage, setSettingsMessage] = useState<{ ok: boolean; text: string } | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -88,25 +87,6 @@ export default function SessionGate() {
     }
   }
 
-  async function submitTimeZone(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const fields = new FormData(event.currentTarget);
-    setBusy(true);
-    setSettingsMessage(null);
-    try {
-      const updated = await updateRestaurantTimeZone(String(fields.get("time-zone")).trim());
-      setAccount((current) => current && { ...current, time_zone: updated.time_zone });
-      setSettingsMessage({ ok: true, text: "Restaurant time zone updated." });
-    } catch (failure) {
-      setSettingsMessage({
-        ok: false,
-        text: failure instanceof Error ? failure.message : "Unable to update the restaurant time zone.",
-      });
-    } finally {
-      setBusy(false);
-    }
-  }
-
   if (checking) return <p role="status">Checking session…</p>;
 
   if (account && (account.password_change_required || profileOpen)) {
@@ -114,6 +94,7 @@ export default function SessionGate() {
       <main className="sign-in">
         <h1>Profile</h1>
         <p>{account.email} · {account.role}</p>
+        <p>Restaurant address: {account.restaurant_address ?? "Not on file"}</p>
         {account.password_change_required && <p>Change your temporary password to continue.</p>}
         <form className="panel form-fields" onSubmit={(event) => void submitPassword(event)}>
           <label>Current password <input type="password" name="current-password" autoComplete="current-password" maxLength={128} required /></label>
@@ -127,24 +108,14 @@ export default function SessionGate() {
           <button type="button" disabled={busy} onClick={() => void logout()}>Sign out</button>
         </form>
         {!account.password_change_required && (account.role === "owner" || account.role === "manager") && (
-          <>
-            <form className="panel form-fields" onSubmit={(event) => void submitTimeZone(event)}>
-              <label>
-                Restaurant time zone
-                <input name="time-zone" defaultValue={account.time_zone} placeholder="Europe/Helsinki" maxLength={100} required />
-              </label>
-              <button type="submit" disabled={busy}>Save time zone</button>
-              {settingsMessage && <p role={settingsMessage.ok ? "status" : "alert"}>{settingsMessage.text}</p>}
-            </form>
-            <StaffCreateForm canCreateManager={account.role === "owner"} />
-          </>
+          <StaffCreateForm canCreateManager={account.role === "owner"} />
         )}
       </main>
     );
   }
 
   if (account) {
-    return <App restaurantTimeZone={account.time_zone} accountEmail={account.email} onProfile={() => { setError(""); setSettingsMessage(null); setProfileOpen(true); }} onLogout={() => void logout()} logoutPending={busy} logoutError={error} />;
+    return <App restaurantTimeZone={account.time_zone} accountEmail={account.email} onProfile={() => { setError(""); setProfileOpen(true); }} onLogout={() => void logout()} logoutPending={busy} logoutError={error} />;
   }
 
   return (

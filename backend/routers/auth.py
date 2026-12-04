@@ -41,6 +41,7 @@ class AccountResponse(BaseModel):
 
 
 class SessionProfile(AccountResponse):
+    restaurant_address: str | None
     time_zone: str
 
 
@@ -161,6 +162,7 @@ CurrentAccount = Annotated[StaffAccountDB, Depends(current_account)]
 def me(account: SessionAccount, db: DB) -> SessionProfile:
     restaurant = db.get(RestaurantDB, account.restaurant_id)
     return SessionProfile(
+        restaurant_address=restaurant.address,
         time_zone=restaurant.time_zone,
         id=account.id, email=account.email,
         restaurant_id=account.restaurant_id, role=account.role,
