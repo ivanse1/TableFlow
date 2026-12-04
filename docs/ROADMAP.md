@@ -3,7 +3,7 @@
 1. **Готово.** Alembic: версионирование схемы и переход с существующей базы.
 2. **Готово.** Статусы: arrived_at, departed_at, No-show, отмена ошибочных отметок, фильтры и история изменений.
 3. **Готово.** Рестораны, личные аккаунты, роли Owner / Manager / Staff, изоляция данных и общий планшет.
-4. Настройки ресторана: часовой пояс, часы работы, длительность брони и ограничения размера компании. Контакты гостей, заметки и источник.
+4. **В работе.** Настройки ресторана: часовой пояс, часы работы, длительность брони и ограничения размера компании. Контакты гостей, заметки и источник.
 5. Отдельный редактор зала: создание, перемещение, изменение и удаление столов с учётом существующих броней.
 6. Работа на нескольких устройствах: обновление списка и карты, конкурирующие изменения, восстановление соединения.
 7. Защищённый пилот: ПК и iPad, HTTPS, резервные копии, проверка восстановления, журнал ошибок и базовая защита.
@@ -31,5 +31,8 @@
 - Step 3 account checkpoint complete: the profile requires a password change before opening restaurant data. Password changes revoke every active session and require signing in again.
 - Step 3 staff creation complete: owners can create managers and staff, and managers can create staff within their own restaurant. New employees must replace their temporary password.
 - Step 3 complete: documented a dedicated Staff account for the shared tablet and verified independent browser sessions and role restrictions. Physical iPad validation is part of step 7.
+- Step 4 time zone complete: restaurant-local dates, reservation entry and display use the saved IANA time zone. Owners and managers can change it.
+
+Staff should be able to adjust table capacity for the current shift before online booking is added. Permanent floor plan and capacity changes belong in the manager and owner editor.
 
 Record each completed step here and commit and push its verified changes to the agreed repository.

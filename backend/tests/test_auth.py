@@ -28,7 +28,7 @@ async def test_login_profile_and_logout(client, db_session, monkeypatch):
     profile = await client.get("/api/auth/me", headers=headers)
     assert profile.json() == {
         "id": account.id, "email": account.email, "restaurant_id": 1, "role": "staff",
-        "password_change_required": False,
+        "password_change_required": False, "time_zone": "Europe/Helsinki",
     }
     assert (await client.post("/api/auth/logout", headers=headers)).status_code == 204
     assert (await client.get("/api/auth/me", headers=headers)).status_code == 401
@@ -153,3 +153,30 @@ async def test_temporary_password_blocks_work_and_change_revokes_sessions(client
     assert (await client.post("/api/auth/browser-login", json=data, headers=origin)).status_code == 204
     assert (await client.get("/api/auth/me")).json()["password_change_required"] is False
     assert (await client.get("/api/tables")).status_code == 200
+
+@pytest.mark.anyio
+async def test_restaurant_time_zone_is_validated_and_scoped(client, db_session, monkeypatch):
+    from types import SimpleNamespace
+
+    from db_models import RestaurantDB
+    from main import app
+    from routers.auth import current_account
+
+    other = RestaurantDB(name="Other restaurant")
+    db_session.add(other)
+    db_session.commit()
+    assert other.time_zone == "Europe/Helsinki"
+
+    path = "/api/restaurant/time-zone"
+    monkeypatch.setitem(app.dependency_overrides, current_account,
+                        lambda: SimpleNamespace(restaurant_id=1, role="staff"))
+    assert (await client.patch(path, json={"time_zone": "America/New_York"})).status_code == 403
+    monkeypatch.setitem(app.dependency_overrides, current_account,
+                        lambda: SimpleNamespace(restaurant_id=1, role="manager"))
+    assert (await client.patch(path, json={"time_zone": "not/a-zone"})).status_code == 422
+    assert (await client.patch(path, json={"time_zone": "UTC", "restaurant_id": other.id})).status_code == 422
+    response = await client.patch(path, json={"time_zone": "America/New_York"})
+    assert response.status_code == 200
+    assert response.json() == {"time_zone": "America/New_York"}
+    assert db_session.get(RestaurantDB, 1).time_zone == "America/New_York"
+    assert db_session.get(RestaurantDB, other.id).time_zone == "Europe/Helsinki"

@@ -22,6 +22,7 @@ type LoadState =
 
 
 type ReservationListProps = {
+  restaurantTimeZone: string;
   now: number;
   reservations: Reservation[];
   tables: RestaurantTable[];
@@ -32,20 +33,8 @@ type ReservationListProps = {
   onArrived: (reservation: Reservation) => void;
 };
 
-const dateFormatter = new Intl.DateTimeFormat("en-GB", {
-  day: "numeric",
-  month: "short",
-  year: "numeric",
-  timeZone: "Europe/Helsinki",
-});
-
-const timeFormatter = new Intl.DateTimeFormat("en-GB", {
-  hour: "2-digit",
-  minute: "2-digit",
-  timeZone: "Europe/Helsinki",
-});
-
 function ReservationList({
+  restaurantTimeZone,
   now,
   reservations,
   tables,
@@ -55,6 +44,19 @@ function ReservationList({
   pendingStatusId,
   onArrived,
 }: ReservationListProps) {
+  const dateFormatter = new Intl.DateTimeFormat("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: restaurantTimeZone,
+  });
+
+  const timeFormatter = new Intl.DateTimeFormat("en-GB", {
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: restaurantTimeZone,
+  });
+
   if (reservations.length === 0) {
     return <p className="empty">No reservations yet.</p>;
   }
@@ -107,6 +109,7 @@ function ReservationList({
 }
 
 type AppProps = {
+  restaurantTimeZone: string;
   accountEmail: string;
   onProfile: () => void;
   onLogout: () => void;
@@ -114,7 +117,7 @@ type AppProps = {
   logoutError: string;
 };
 
-export default function App({ accountEmail, onProfile, onLogout, logoutPending, logoutError }: AppProps) {
+export default function App({ restaurantTimeZone, accountEmail, onProfile, onLogout, logoutPending, logoutError }: AppProps) {
   const [state, setState] = useState<LoadState>({
     status: "loading",
   });
@@ -134,7 +137,7 @@ export default function App({ accountEmail, onProfile, onLogout, logoutPending, 
   const [cancelError, setCancelError] = useState("");
 
   const [selectedDate, setSelectedDate] = useState(
-    () => DateTime.now().setZone("Europe/Helsinki").toISODate() ?? "",
+    () => DateTime.now().setZone(restaurantTimeZone).toISODate() ?? "",
   );
 
   useEffect(() => {
@@ -255,7 +258,7 @@ export default function App({ accountEmail, onProfile, onLogout, logoutPending, 
       : undefined;
 
   const day = selectedDate
-    ? DateTime.fromISO(selectedDate, { zone: "Europe/Helsinki" })
+    ? DateTime.fromISO(selectedDate, { zone: restaurantTimeZone })
     : null;
 
   const [guestSearch, setGuestSearch] = useState("");
@@ -288,7 +291,7 @@ export default function App({ accountEmail, onProfile, onLogout, logoutPending, 
           <p className="eyebrow">Restaurant management</p>
           <h1>TableFlow</h1>
           <p className="subtitle">
-            Tables and reservations · Europe/Helsinki time
+            Tables and reservations · {restaurantTimeZone} time
           </p>
         </div>
 
@@ -386,6 +389,7 @@ export default function App({ accountEmail, onProfile, onLogout, logoutPending, 
               </fieldset>
 
               <ReservationList
+                restaurantTimeZone={restaurantTimeZone}
                 now={now}
                 reservations={visibleReservations}
                 tables={state.tables}
@@ -399,6 +403,7 @@ export default function App({ accountEmail, onProfile, onLogout, logoutPending, 
                       <section className="panel floor-plan-panel">
               <h2>Floor plan · {state.tables.length}</h2>
               <FloorPlan
+                restaurantTimeZone={restaurantTimeZone}
                 now={now}
                 tables={state.tables}
                 highlightedTableIds={selectedReservation?.table_ids ?? []}
@@ -417,6 +422,7 @@ export default function App({ accountEmail, onProfile, onLogout, logoutPending, 
               onDismiss={() => setIsCreatingReservation(false)}
             >
               <ReservationForm
+                restaurantTimeZone={restaurantTimeZone}
                 tables={state.tables}
                 onSaved={handleReservationSaved}
                 onCancelEdit={() => setIsCreatingReservation(false)}
@@ -432,10 +438,10 @@ export default function App({ accountEmail, onProfile, onLogout, logoutPending, 
             >
               <p className="reservation-status">{markerLabels[getReservationMarker(editingReservation, now)]}</p>
               <p>Arrived: {editingReservation.arrived_at
-                ? new Date(editingReservation.arrived_at).toLocaleString("en-GB", { timeZone: "Europe/Helsinki" })
+                ? new Date(editingReservation.arrived_at).toLocaleString("en-GB", { timeZone: restaurantTimeZone })
                 : "—"}</p>
               <p>Departed: {editingReservation.departed_at
-                ? new Date(editingReservation.departed_at).toLocaleString("en-GB", { timeZone: "Europe/Helsinki" })
+                ? new Date(editingReservation.departed_at).toLocaleString("en-GB", { timeZone: restaurantTimeZone })
                 : "—"}</p>
               <details>
                 <summary>Status history</summary>
@@ -443,7 +449,7 @@ export default function App({ accountEmail, onProfile, onLogout, logoutPending, 
                   <ol>
                     {editingReservation.status_history.map((entry, index) => (
                       <li key={`${entry.changed_at}:${index}`}>
-                        {new Date(entry.changed_at).toLocaleString("en-GB", { timeZone: "Europe/Helsinki" })}
+                        {new Date(entry.changed_at).toLocaleString("en-GB", { timeZone: restaurantTimeZone })}
                         {" · "}{markerLabels[entry.previous_status]}{" → "}{markerLabels[entry.status]}
                       </li>
                     ))}
@@ -452,6 +458,7 @@ export default function App({ accountEmail, onProfile, onLogout, logoutPending, 
               </details>
               {(editingReservation.status === "scheduled" || editingReservation.status === "arrived") && (
                 <ReservationForm
+                  restaurantTimeZone={restaurantTimeZone}
                   key={editingReservation.id}
                   tables={state.tables}
                   reservation={editingReservation}

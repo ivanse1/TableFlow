@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from db_models import StaffAccountDB, StaffSessionDB
+from db_models import RestaurantDB, StaffAccountDB, StaffSessionDB
 from dependencies import get_db
 from onboard_restaurant import hash_password
 
@@ -38,6 +38,10 @@ class AccountResponse(BaseModel):
     restaurant_id: int
     role: str
     password_change_required: bool
+
+
+class SessionProfile(AccountResponse):
+    time_zone: str
 
 
 class PasswordChange(BaseModel):
@@ -154,8 +158,10 @@ CurrentAccount = Annotated[StaffAccountDB, Depends(current_account)]
 
 
 @router.get("/me")
-def me(account: SessionAccount) -> AccountResponse:
-    return AccountResponse(
+def me(account: SessionAccount, db: DB) -> SessionProfile:
+    restaurant = db.get(RestaurantDB, account.restaurant_id)
+    return SessionProfile(
+        time_zone=restaurant.time_zone,
         id=account.id, email=account.email,
         restaurant_id=account.restaurant_id, role=account.role,
         password_change_required=account.password_change_required,

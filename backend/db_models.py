@@ -13,6 +13,7 @@ class RestaurantDB(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(100))
+    time_zone: Mapped[str] = mapped_column(String(100), server_default="Europe/Helsinki")
 
 
 class RestaurantTableDB(Base):

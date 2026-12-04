@@ -7,6 +7,7 @@ import type { Reservation, RestaurantTable } from "./types";
 import { DateTime } from "luxon";
 
 type ReservationFormProps = {
+  restaurantTimeZone: string;
   tables: RestaurantTable[];
   reservation?: Reservation;
   onSaved: (reservation: Reservation) => void;
@@ -14,12 +15,12 @@ type ReservationFormProps = {
 };
 
 // Place this function before ReservationForm.
-function parseRestaurantTime(value: FormDataEntryValue | null): Date | null {
+function parseRestaurantTime(value: FormDataEntryValue | null, restaurantTimeZone: string): Date | null {
   if (typeof value !== "string") {
     return null;
   }
 
-  const time = DateTime.fromISO(value, { zone: "Europe/Helsinki" });
+  const time = DateTime.fromISO(value, { zone: restaurantTimeZone });
 
   if (
     !time.isValid ||
@@ -33,6 +34,7 @@ function parseRestaurantTime(value: FormDataEntryValue | null): Date | null {
 }
 
 export default function ReservationForm({
+  restaurantTimeZone,
   tables,
   reservation,
   onSaved,
@@ -43,12 +45,12 @@ export default function ReservationForm({
   const [notice, setNotice] = useState("");
 
   const initialStart = reservation
-    ? DateTime.fromISO(reservation.starts_at, { zone: "Europe/Helsinki" })
+    ? DateTime.fromISO(reservation.starts_at, { zone: restaurantTimeZone })
         .toFormat("yyyy-MM-dd'T'HH:mm")
     : "";
 
   const initialEnd = reservation
-    ? DateTime.fromISO(reservation.ends_at, { zone: "Europe/Helsinki" })
+    ? DateTime.fromISO(reservation.ends_at, { zone: restaurantTimeZone })
         .toFormat("yyyy-MM-dd'T'HH:mm")
     : "";
 
@@ -70,11 +72,11 @@ export default function ReservationForm({
 
     const startsAt = reservation && startUnchanged
       ? new Date(reservation.starts_at)
-      : parseRestaurantTime(startInput);
+      : parseRestaurantTime(startInput, restaurantTimeZone);
 
     const endsAt = reservation && endUnchanged
       ? new Date(reservation.ends_at)
-      : parseRestaurantTime(endInput);
+      : parseRestaurantTime(endInput, restaurantTimeZone);
 
     if (!guestName || !Number.isInteger(guestCount) || guestCount < 1) {
       setError("Enter a guest name and a whole guest count of at least 1.");
@@ -83,7 +85,7 @@ export default function ReservationForm({
 
     if (!startsAt || !endsAt || endsAt <= startsAt) {
         setError(
-            "Enter valid Helsinki times. The end must be after the start. Choose a different time if it falls during a clock change.",
+            "Enter valid restaurant times. The end must be after the start. Choose a different time if it falls during a clock change.",
         );
         return;
     }
@@ -172,7 +174,7 @@ export default function ReservationForm({
           </label>
         </div>
 
-        <p>Enter reservation times in Helsinki time (Europe/Helsinki).</p>
+        <p>Enter reservation times in {restaurantTimeZone} time.</p>
 
         <fieldset>
           <legend>Tables (optional)</legend>

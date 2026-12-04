@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from routers import auth, reservations, staff, tables
+from routers import auth, reservations, restaurant, staff, tables
 
 
 app = FastAPI(title="TableFlow API")
@@ -15,6 +15,7 @@ app.add_middleware(
 )
 
 app.include_router(auth.router)
+app.include_router(restaurant.router)
 app.include_router(staff.router)
 app.include_router(tables.router)
 app.include_router(reservations.router)

@@ -6,6 +6,7 @@ import { updateReservation } from "./api";
 import ReservationDialog from "./ReservationDialog";
 
 type FloorPlanProps = {
+  restaurantTimeZone: string;
   now: number;
   tables: RestaurantTable[];
   highlightedTableIds: number[];
@@ -20,21 +21,8 @@ const TABLE_WIDTH = 100;
 const TABLE_HEIGHT = 64;
 const PADDING = 16;
 
-const reservationTime = new Intl.DateTimeFormat("en-GB", {
-  day: "numeric",
-  month: "short",
-  hour: "2-digit",
-  minute: "2-digit",
-  timeZone: "Europe/Helsinki",
-});
-
-const shortTime = new Intl.DateTimeFormat("en-GB", {
-  hour: "2-digit",
-  minute: "2-digit",
-  timeZone: "Europe/Helsinki",
-});
-
 export default function FloorPlan({
+  restaurantTimeZone,
   now,
   tables,
   highlightedTableIds,
@@ -44,6 +32,20 @@ export default function FloorPlan({
   onSelectReservation,
   onReservationTransferred,
 }: FloorPlanProps) {
+  const reservationTime = new Intl.DateTimeFormat("en-GB", {
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: restaurantTimeZone,
+  });
+
+  const shortTime = new Intl.DateTimeFormat("en-GB", {
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: restaurantTimeZone,
+  });
+
   const [selectedTableId, setSelectedTableId] = useState<number | null>(null);
 
   const lastReservationByTable = useRef(new Map<number, number>());
