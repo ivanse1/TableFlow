@@ -23,6 +23,18 @@ export function getAccount(signal: AbortSignal) {
   return getJson<SessionProfile>("/auth/me", signal);
 }
 
+export async function activateOwner(token: string, password: string) {
+  const response = await request("/auth/owner-activation", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ token, password }),
+  });
+  if (!response.ok) {
+    const body = await response.json().catch(() => null);
+    throw new Error(typeof body?.detail === "string" ? body.detail : "Unable to activate the account.");
+  }
+}
+
 export async function signIn(email: string, password: string) {
   const response = await request("/auth/browser-login", {
     method: "POST",

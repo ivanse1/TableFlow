@@ -1,4 +1,4 @@
-from hashlib import scrypt
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import select
@@ -15,10 +15,9 @@ def test_onboarding_creates_owner_and_rolls_back_duplicate(db_session, monkeypat
         "SessionLocal",
         sessionmaker(bind=db_session.connection(), join_transaction_mode="create_savepoint"),
     )
-    password = "test-only-owner-password"
     location = ("1 Example Road, London, United Kingdom", "Europe/London")
-    restaurant_id = onboard_restaurant.create_restaurant_owner(
-        "Example Restaurant", "Owner@example.test", password, location=location,
+    restaurant_id, token = onboard_restaurant.create_restaurant_owner(
+        "Example Restaurant", "Owner@example.test", location=location,
     )
 
     owner = db_session.scalar(select(StaffAccountDB).where(
@@ -30,16 +29,12 @@ def test_onboarding_creates_owner_and_rolls_back_duplicate(db_session, monkeypat
     assert restaurant.name == "Example Restaurant"
     assert (restaurant.address, restaurant.time_zone) == location
 
-    algorithm, n, r, p, salt, digest = owner.password_hash.split("$")
-    assert algorithm == "scrypt"
-    assert scrypt(
-        password.encode(), salt=bytes.fromhex(salt), n=int(n), r=int(r), p=int(p),
-        maxmem=256 * 1024 * 1024,
-    ).hex() == digest
+    assert owner.password_hash is None
+    assert owner.invitation_hash == onboard_restaurant.token_digest(token)
 
     with pytest.raises(IntegrityError):
         onboard_restaurant.create_restaurant_owner(
-            "Duplicate Restaurant", "owner@example.test", password, location=location,
+            "Duplicate Restaurant", "owner@example.test", location=location,
         )
     assert db_session.scalar(select(RestaurantDB).where(
         RestaurantDB.name == "Duplicate Restaurant",
@@ -70,3 +65,47 @@ def test_address_lookup_filters_incomplete_matches(monkeypatch):
     monkeypatch.delenv("GEOAPIFY_API_KEY")
     with pytest.raises(ValueError, match="GEOAPIFY_API_KEY"):
         resolve_addresses(address)
+
+
+@pytest.mark.anyio
+async def test_owner_invitation_lifecycle(client, db_session, monkeypatch):
+    from main import app
+    import onboard_restaurant
+    from db_models import StaffAccountDB
+    from routers.auth import current_account
+
+    monkeypatch.delitem(app.dependency_overrides, current_account)
+    monkeypatch.setattr(onboard_restaurant, "SessionLocal", sessionmaker(
+        bind=db_session.connection(), join_transaction_mode="create_savepoint",
+    ))
+    email = "invited@example.test"
+    password = "test-only-owner-password"
+    restaurant_id, old_token = onboard_restaurant.create_restaurant_owner(
+        "Invited restaurant", email, location=("Example address", "Europe/London"),
+    )
+    credentials = {"email": email, "password": password}
+    path = "/api/auth/owner-activation"
+    origin = {"Origin": "http://127.0.0.1:5173"}
+    assert (await client.post("/api/auth/login", json=credentials)).status_code == 401
+    assert (await client.get(path, headers=origin)).status_code == 405
+
+    token = onboard_restaurant.reissue_invitation(email)
+    assert (await client.post(path, headers=origin, json={"token": old_token, "password": password})).status_code == 400
+    owner = db_session.scalar(select(StaffAccountDB).where(StaffAccountDB.email == email))
+    owner.invitation_expires_at = datetime.now(UTC) - timedelta(seconds=1)
+    db_session.commit()
+    assert (await client.post(path, headers=origin, json={"token": token, "password": password})).status_code == 400
+
+    token = onboard_restaurant.reissue_invitation(email)
+    db_session.expire_all()
+    activation = {"token": token, "password": password}
+    assert (await client.post(path, json=activation)).status_code == 403
+    assert (await client.post(path, headers=origin, json={**activation, "password": "short"})).status_code == 422
+    assert (await client.post(path, headers=origin, json=activation)).status_code == 204
+    assert (await client.post(path, headers=origin, json=activation)).status_code == 400
+    with pytest.raises(ValueError):
+        onboard_restaurant.reissue_invitation(email)
+    assert (await client.post("/api/auth/browser-login", headers=origin, json=credentials)).status_code == 204
+    profile = (await client.get("/api/auth/me")).json()
+    assert profile["restaurant_id"] == restaurant_id
+    assert profile["password_change_required"] is False

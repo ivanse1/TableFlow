@@ -1,17 +1,17 @@
 from datetime import UTC, datetime, timedelta
-from hashlib import scrypt, sha256
+from hashlib import scrypt
 from secrets import compare_digest, token_urlsafe
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, SecretStr
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from db_models import RestaurantDB, StaffAccountDB, StaffSessionDB
 from dependencies import get_db
-from onboard_restaurant import hash_password
+from onboard_restaurant import hash_password, token_digest
 
 router = APIRouter(prefix="/api/auth", tags=["Authentication"])
 BROWSER_ORIGINS = ["http://127.0.0.1:5173", "http://localhost:5173"]
@@ -75,8 +75,34 @@ def require_browser_origin(request: Request) -> None:
         raise HTTPException(403, "Untrusted request origin.")
 
 
-def token_digest(token: str) -> str:
-    return sha256(token.encode("utf-8")).hexdigest()
+class OwnerActivation(BaseModel):
+    token: SecretStr
+    password: SecretStr
+
+
+@router.post("/owner-activation", status_code=204)
+def activate_owner(data: OwnerActivation, db: DB, request: Request) -> None:
+    require_browser_origin(request)
+    token = data.token.get_secret_value()
+    password = data.password.get_secret_value()
+    if not 12 <= len(password) <= 128:
+        raise HTTPException(422, "Password must be 12 to 128 characters.")
+    if len(token) != 43:
+        raise HTTPException(400, "Invalid or expired invitation.")
+
+    owner = db.scalar(select(StaffAccountDB).where(
+        StaffAccountDB.invitation_hash == token_digest(token),
+        StaffAccountDB.role == "owner",
+        StaffAccountDB.password_hash.is_(None),
+    ).with_for_update())
+    if owner is None or owner.invitation_expires_at is None or owner.invitation_expires_at <= datetime.now(UTC):
+        raise HTTPException(400, "Invalid or expired invitation.")
+
+    owner.password_hash = hash_password(password)
+    owner.password_change_required = False
+    owner.invitation_hash = None
+    owner.invitation_expires_at = None
+    db.commit()
 
 
 def current_session(
