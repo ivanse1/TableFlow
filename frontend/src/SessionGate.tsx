@@ -3,6 +3,7 @@ import type { FormEvent } from "react";
 import { changePassword, getAccount, SESSION_EXPIRED, signIn, signOut } from "./api";
 import type { SessionProfile } from "./api";
 import App from "./App";
+import OpeningHours from "./OpeningHours";
 import StaffCreateForm from "./StaffCreateForm";
 
 export default function SessionGate() {
@@ -108,7 +109,10 @@ export default function SessionGate() {
           <button type="button" disabled={busy} onClick={() => void logout()}>Sign out</button>
         </form>
         {!account.password_change_required && (account.role === "owner" || account.role === "manager") && (
-          <StaffCreateForm canCreateManager={account.role === "owner"} />
+          <>
+            <OpeningHours timeZone={account.time_zone} />
+            <StaffCreateForm canCreateManager={account.role === "owner"} />
+          </>
         )}
       </main>
     );

@@ -15,6 +15,23 @@ async function request(path: string, options?: RequestInit): Promise<Response> {
   return response;
 }
 
+export type OpeningDay = { opens_at: string; closes_at: string } | null;
+
+export function getOpeningHours(signal: AbortSignal) {
+  return getJson<{ days: OpeningDay[] | null }>("/restaurant/opening-hours", signal);
+}
+
+export async function saveOpeningHours(days: OpeningDay[]) {
+  const response = await request("/restaurant/opening-hours", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ days }),
+  });
+  if (!response.ok) {
+    throw new Error(response.status === 422 ? "Check that opening and closing times differ on every open day." : "Unable to save opening hours.");
+  }
+}
+
 export type Account = { id: number; email: string; restaurant_id: number; role: string; password_change_required: boolean };
 
 export type SessionProfile = Account & { time_zone: string; restaurant_address: string | null };
