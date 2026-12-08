@@ -15,20 +15,20 @@ async function request(path: string, options?: RequestInit): Promise<Response> {
   return response;
 }
 
-export type OpeningDay = { opens_at: string; closes_at: string } | null;
+export type OpeningDay = { opens_at: string; closes_at: string; last_seating_at: string | null } | null;
 
 export function getOpeningHours(signal: AbortSignal) {
-  return getJson<{ days: OpeningDay[] | null }>("/restaurant/opening-hours", signal);
+  return getJson<{ days: OpeningDay[] | null; default_booking_minutes: number }>("/restaurant/opening-hours", signal);
 }
 
-export async function saveOpeningHours(days: OpeningDay[]) {
+export async function saveOpeningHours(days: OpeningDay[], defaultBookingMinutes: number) {
   const response = await request("/restaurant/opening-hours", {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ days }),
+    body: JSON.stringify({ days, default_booking_minutes: defaultBookingMinutes }),
   });
   if (!response.ok) {
-    throw new Error(response.status === 422 ? "Check that opening and closing times differ on every open day." : "Unable to save opening hours.");
+    throw new Error(response.status === 422 ? "Check the hours, last seating and standard duration." : "Unable to save opening hours.");
   }
 }
 
@@ -140,7 +140,8 @@ async function saveReservation(
   }
 
   if (response.status === 422) {
-    throw new Error("Check the guest name, guest count, and reservation times.");
+    const body = await response.json().catch(() => null);
+    throw new Error(typeof body?.detail === "string" ? body.detail : "Check the guest name, guest count, and reservation times.");
   }
 
   if (!response.ok) {

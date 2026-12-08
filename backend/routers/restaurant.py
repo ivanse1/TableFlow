@@ -16,11 +16,18 @@ class OpenPeriod(BaseModel):
 
     opens_at: ClockTime
     closes_at: ClockTime
+    last_seating_at: ClockTime | None = None
 
     @model_validator(mode="after")
-    def check_distinct_times(self) -> Self:
+    def check_period(self) -> Self:
         if self.opens_at == self.closes_at:
             raise ValueError("Opening and closing times must differ.")
+        if self.last_seating_at is not None:
+            inside = self.opens_at <= self.last_seating_at < self.closes_at
+            if self.closes_at < self.opens_at:
+                inside = self.last_seating_at >= self.opens_at or self.last_seating_at < self.closes_at
+            if not inside:
+                raise ValueError("Last seating must be within opening hours.")
         return self
 
 
@@ -31,16 +38,20 @@ class OpeningHoursUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     days: Week
+    default_booking_minutes: Annotated[int, Field(strict=True, ge=1, le=1439)] | None = None
 
 
 class OpeningHoursResponse(BaseModel):
     days: Week | None
+    default_booking_minutes: int
 
 
 @router.get("/opening-hours")
 def get_opening_hours(account: CurrentAccount, db: DB) -> OpeningHoursResponse:
     restaurant = db.get(RestaurantDB, account.restaurant_id)
-    return OpeningHoursResponse(days=restaurant.opening_hours)
+    return OpeningHoursResponse(
+        days=restaurant.opening_hours, default_booking_minutes=restaurant.default_booking_minutes,
+    )
 
 
 @router.put("/opening-hours")
@@ -49,5 +60,7 @@ def save_opening_hours(data: OpeningHoursUpdate, account: CurrentAccount, db: DB
         raise HTTPException(403, "Editing opening hours requires a manager or owner.")
     restaurant = db.get(RestaurantDB, account.restaurant_id)
     restaurant.opening_hours = data.model_dump()["days"]
+    if data.default_booking_minutes is not None:
+        restaurant.default_booking_minutes = data.default_booking_minutes
     db.commit()
-    return OpeningHoursResponse(days=data.days)
+    return OpeningHoursResponse(days=data.days, default_booking_minutes=restaurant.default_booking_minutes)

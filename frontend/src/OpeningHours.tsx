@@ -7,6 +7,7 @@ const weekdays = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Satur
 
 export default function OpeningHours({ timeZone }: { timeZone: string }) {
   const [days, setDays] = useState<OpeningDay[] | null>(null);
+  const [duration, setDuration] = useState(120);
   const [unconfigured, setUnconfigured] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -15,8 +16,9 @@ export default function OpeningHours({ timeZone }: { timeZone: string }) {
   useEffect(() => {
     const controller = new AbortController();
     void getOpeningHours(controller.signal)
-      .then(({ days }) => {
+      .then(({ days, default_booking_minutes }) => {
         if (controller.signal.aborted) return;
+        setDuration(default_booking_minutes);
         setUnconfigured(days === null);
         setDays(days ?? weekdays.map(() => null));
       })
@@ -39,7 +41,7 @@ export default function OpeningHours({ timeZone }: { timeZone: string }) {
     setError("");
     setNotice("");
     try {
-      await saveOpeningHours(days);
+      await saveOpeningHours(days, duration);
       setUnconfigured(false);
       setNotice("Opening hours saved.");
     } catch (failure) {
@@ -55,10 +57,14 @@ export default function OpeningHours({ timeZone }: { timeZone: string }) {
       {days === null && !error && <p role="status">Loading opening hours…</p>}
       {days && (
         <form className="panel" onSubmit={(event) => void submit(event)}>
-          <p>Times are in {timeZone}. An earlier closing time means the following day.</p>
+          <p>Times are in {timeZone}. An earlier closing time means the following day. Leave last online seating empty to use closing time and booking duration.</p>
           {unconfigured && <p>No schedule has been saved yet.</p>}
           <fieldset disabled={saving}>
             <legend>Weekly schedule</legend>
+            <label>
+              Standard booking duration (minutes)
+              <input type="number" min={1} max={1439} required value={duration || ""} onChange={(event) => setDuration(Number(event.target.value))} />
+            </label>
             {weekdays.map((weekday, index) => {
               const day = days[index];
               return (
@@ -66,7 +72,7 @@ export default function OpeningHours({ timeZone }: { timeZone: string }) {
                   <legend>{weekday}</legend>
                   <label>
                     <input type="checkbox" checked={day !== null} onChange={(event) => {
-                      updateDay(index, event.target.checked ? { opens_at: "11:00", closes_at: "22:00" } : null);
+                      updateDay(index, event.target.checked ? { opens_at: "11:00", closes_at: "22:00", last_seating_at: null } : null);
                     }} />
                     Open
                   </label>
@@ -74,6 +80,7 @@ export default function OpeningHours({ timeZone }: { timeZone: string }) {
                     <div className="form-fields">
                       <label>Opens <input type="time" required value={day.opens_at} onChange={(event) => updateDay(index, { ...day, opens_at: event.target.value })} /></label>
                       <label>Closes <input type="time" required value={day.closes_at} onChange={(event) => updateDay(index, { ...day, closes_at: event.target.value })} /></label>
+                      <label>Last online seating <input type="time" value={day.last_seating_at ?? ""} onChange={(event) => updateDay(index, { ...day, last_seating_at: event.target.value || null })} /></label>
                     </div>
                   )}
                 </fieldset>

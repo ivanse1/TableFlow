@@ -15,6 +15,7 @@ class RestaurantDB(Base):
     name: Mapped[str] = mapped_column(String(100))
     address: Mapped[str | None] = mapped_column(String(500))
     time_zone: Mapped[str] = mapped_column(String(100), server_default="Europe/Helsinki")
+    default_booking_minutes: Mapped[int] = mapped_column(Integer, server_default="120")
     opening_hours: Mapped[list[dict[str, str] | None] | None] = mapped_column(JSONB)
 
 

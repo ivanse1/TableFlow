@@ -8,7 +8,8 @@ from sqlalchemy.orm import Session
 
 from dependencies import get_db
 from routers.auth import CurrentAccount
-from db_models import ReservationDB
+from db_models import ReservationDB, RestaurantDB
+from services.opening_hours import within_opening_hours
 from models import (
     ReservationCreate,
     ReservationResponse,
@@ -25,6 +26,14 @@ router = APIRouter(
     prefix="/api/reservations",
     tags=["Reservations"],
 )
+
+def require_opening_hours(
+    session: Session, restaurant_id: int, starts_at: datetime, ends_at: datetime,
+) -> None:
+    restaurant = session.get(RestaurantDB, restaurant_id)
+    if not within_opening_hours(restaurant, starts_at, ends_at):
+        raise HTTPException(422, "Reservation must fit within restaurant opening hours.")
+
 
 def to_reservation_response(
     reservation: ReservationDB,
@@ -79,6 +88,7 @@ def create_reservation(
             detail="End time must be after start time.",
         )
 
+    require_opening_hours(session, account.restaurant_id, reservation_data.starts_at, reservation_data.ends_at)
     table_ids = reservation_data.table_ids
 
     if len(table_ids) != len(set(table_ids)):
@@ -173,6 +183,9 @@ def update_reservation(
             status_code=422,
             detail="End time must be after start time.",
         )
+
+    if new_start != reservation.starts_at or new_end != reservation.ends_at:
+        require_opening_hours(session, account.restaurant_id, new_start, new_end)
 
     current_table_ids = [
         table.id

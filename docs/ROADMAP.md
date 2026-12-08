@@ -23,7 +23,7 @@
 - Step 3: enforce a change of temporary passwords and revoke old sessions after a password change.
 - Before the network pilot (step 7): enable HTTPS and Secure cookies, rate-limit login attempts, and keep passwords and tokens out of logs.
 
-### Progress through 2026-12-07
+### Progress through 2026-12-08
 
 - Step 1 complete: Alembic baseline applied and subsequent revisions verified.
 - Step 2 complete: visit timestamps, status filters and history, including undo for arrival, departure, and no-show.
@@ -34,6 +34,7 @@
 - Step 4 time zone complete: restaurant-local dates, reservation entry and display use the saved IANA time zone. Operator onboarding now derives it from a confirmed street address. Address is read-only in the profile. A live provider check requires a Geoapify key.
 - Pilot onboarding: the operator confirms the address and provisions the restaurant and owner. The owner sets their password via a one-time link. Open self-registration can follow the pilot. Staff accounts still use temporary passwords.
 - Step 4 opening hours complete: owners and managers can save restaurant-local weekly hours, including closed days and overnight periods. Apply these hours to guest availability in step 9.
+- Step 4 booking times complete: weekly last online seating and one standard duration per restaurant. Manual bookings and time changes must fit within configured hours. Guest slot calculation is part of step 9.
 
 Staff should be able to adjust table capacity for the current shift before online booking is added. Permanent floor plan and capacity changes belong in the manager and owner editor.
 
