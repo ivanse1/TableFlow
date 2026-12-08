@@ -35,6 +35,7 @@
 - Pilot onboarding: the operator confirms the address and provisions the restaurant and owner. The owner sets their password via a one-time link. Open self-registration can follow the pilot. Staff accounts still use temporary passwords.
 - Step 4 opening hours complete: owners and managers can save restaurant-local weekly hours, including closed days and overnight periods. Apply these hours to guest availability in step 9.
 - Step 4 booking times complete: weekly last online seating and one standard duration per restaurant. Manual bookings and time changes must fit within configured hours. Guest slot calculation is part of step 9.
+- Step 4 party size setting complete: owners and managers can save or clear a restaurant-wide maximum online party size independently of opening hours. Guest booking will apply this limit in step 9.
 
 Staff should be able to adjust table capacity for the current shift before online booking is added. Permanent floor plan and capacity changes belong in the manager and owner editor.
 

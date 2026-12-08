@@ -25,7 +25,7 @@ async def test_opening_hours_are_validated_and_scoped(client, db_session, monkey
         "email": account.email, "password": password,
     })
     assert login.status_code == 204
-    assert (await client.get(path)).json() == {"days": None, "default_booking_minutes": 120}
+    assert (await client.get(path)).json() == {"days": None, "default_booking_minutes": 120, "max_online_party_size": None}
 
     days = [None] * 6 + [{"opens_at": "18:00", "closes_at": "02:00", "last_seating_at": "00:30"}]
     assert (await client.put(path, headers=origin, json={"days": days[:6]})).status_code == 422
@@ -38,13 +38,24 @@ async def test_opening_hours_are_validated_and_scoped(client, db_session, monkey
     assert (await client.put(path, headers=origin, json={"days": days, "default_booking_minutes": 0})).status_code == 422
     response = await client.put(path, headers=origin, json={"days": days, "default_booking_minutes": 90})
     assert response.status_code == 200
-    assert (await client.get(path)).json() == {"days": days, "default_booking_minutes": 90}
+    assert (await client.get(path)).json() == {"days": days, "default_booking_minutes": 90, "max_online_party_size": None}
     assert db_session.get(RestaurantDB, other.id).opening_hours is None
+
+    limit_path = "/api/restaurant/online-party-size"
+    assert (await client.patch(limit_path, headers=origin, json={"max_online_party_size": 0})).status_code == 422
+    assert (await client.patch(limit_path, headers=origin, json={"max_online_party_size": "6"})).status_code == 422
+    assert (await client.patch(limit_path, headers=origin, json={"max_online_party_size": 6, "restaurant_id": other.id})).status_code == 422
+    assert (await client.patch(limit_path, headers=origin, json={"max_online_party_size": 6})).status_code == 200
+    assert (await client.get(path)).json() == {"days": days, "default_booking_minutes": 90, "max_online_party_size": 6}
+    assert db_session.get(RestaurantDB, other.id).max_online_party_size is None
+    assert (await client.patch(limit_path, headers=origin, json={"max_online_party_size": None})).status_code == 200
+    assert (await client.get(path)).json()["max_online_party_size"] is None
 
     account.role = "staff"
     db_session.commit()
-    assert (await client.get(path)).json() == {"days": days, "default_booking_minutes": 90}
+    assert (await client.get(path)).json() == {"days": days, "default_booking_minutes": 90, "max_online_party_size": None}
     assert (await client.put(path, headers=origin, json={"days": [None] * 7})).status_code == 403
+    assert (await client.patch(limit_path, headers=origin, json={"max_online_party_size": 6})).status_code == 403
 
     table = RestaurantTableDB(restaurant_id=1, number=1, capacity=4, x=0, y=0)
     db_session.add(table)

@@ -18,7 +18,18 @@ async function request(path: string, options?: RequestInit): Promise<Response> {
 export type OpeningDay = { opens_at: string; closes_at: string; last_seating_at: string | null } | null;
 
 export function getOpeningHours(signal: AbortSignal) {
-  return getJson<{ days: OpeningDay[] | null; default_booking_minutes: number }>("/restaurant/opening-hours", signal);
+  return getJson<{ days: OpeningDay[] | null; default_booking_minutes: number; max_online_party_size: number | null }>("/restaurant/opening-hours", signal);
+}
+
+export async function saveOnlinePartySize(maxOnlinePartySize: number | null) {
+  const response = await request("/restaurant/online-party-size", {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ max_online_party_size: maxOnlinePartySize }),
+  });
+  if (!response.ok) {
+    throw new Error(response.status === 422 ? "Enter a valid whole number of guests." : "Unable to save the online party size limit.");
+  }
 }
 
 export async function saveOpeningHours(days: OpeningDay[], defaultBookingMinutes: number) {

@@ -41,16 +41,25 @@ class OpeningHoursUpdate(BaseModel):
     default_booking_minutes: Annotated[int, Field(strict=True, ge=1, le=1439)] | None = None
 
 
+class OnlinePartySize(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    max_online_party_size: Annotated[int, Field(strict=True, ge=1, le=2147483647)] | None
+
+
 class OpeningHoursResponse(BaseModel):
     days: Week | None
     default_booking_minutes: int
+    max_online_party_size: int | None
 
 
 @router.get("/opening-hours")
 def get_opening_hours(account: CurrentAccount, db: DB) -> OpeningHoursResponse:
     restaurant = db.get(RestaurantDB, account.restaurant_id)
     return OpeningHoursResponse(
-        days=restaurant.opening_hours, default_booking_minutes=restaurant.default_booking_minutes,
+        days=restaurant.opening_hours,
+        default_booking_minutes=restaurant.default_booking_minutes,
+        max_online_party_size=restaurant.max_online_party_size,
     )
 
 
@@ -63,4 +72,18 @@ def save_opening_hours(data: OpeningHoursUpdate, account: CurrentAccount, db: DB
     if data.default_booking_minutes is not None:
         restaurant.default_booking_minutes = data.default_booking_minutes
     db.commit()
-    return OpeningHoursResponse(days=data.days, default_booking_minutes=restaurant.default_booking_minutes)
+    return OpeningHoursResponse(
+        days=data.days,
+        default_booking_minutes=restaurant.default_booking_minutes,
+        max_online_party_size=restaurant.max_online_party_size,
+    )
+
+
+@router.patch("/online-party-size")
+def save_online_party_size(data: OnlinePartySize, account: CurrentAccount, db: DB) -> OnlinePartySize:
+    if account.role not in {"owner", "manager"}:
+        raise HTTPException(403, "Editing the party size limit requires a manager or owner.")
+    restaurant = db.get(RestaurantDB, account.restaurant_id)
+    restaurant.max_online_party_size = data.max_online_party_size
+    db.commit()
+    return data

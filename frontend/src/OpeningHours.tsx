@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
-import { getOpeningHours, saveOpeningHours } from "./api";
+import { getOpeningHours, saveOpeningHours, saveOnlinePartySize } from "./api";
 import type { OpeningDay } from "./api";
 
 const weekdays = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
@@ -8,6 +8,7 @@ const weekdays = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Satur
 export default function OpeningHours({ timeZone }: { timeZone: string }) {
   const [days, setDays] = useState<OpeningDay[] | null>(null);
   const [duration, setDuration] = useState(120);
+  const [partyLimit, setPartyLimit] = useState("");
   const [unconfigured, setUnconfigured] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -16,9 +17,10 @@ export default function OpeningHours({ timeZone }: { timeZone: string }) {
   useEffect(() => {
     const controller = new AbortController();
     void getOpeningHours(controller.signal)
-      .then(({ days, default_booking_minutes }) => {
+      .then(({ days, default_booking_minutes, max_online_party_size }) => {
         if (controller.signal.aborted) return;
         setDuration(default_booking_minutes);
+        setPartyLimit(max_online_party_size?.toString() ?? "");
         setUnconfigured(days === null);
         setDays(days ?? weekdays.map(() => null));
       })
@@ -46,6 +48,21 @@ export default function OpeningHours({ timeZone }: { timeZone: string }) {
       setNotice("Opening hours saved.");
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "Unable to save opening hours.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function submitPartyLimit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSaving(true);
+    setError("");
+    setNotice("");
+    try {
+      await saveOnlinePartySize(partyLimit === "" ? null : Number(partyLimit));
+      setNotice("Online party size limit saved.");
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "Unable to save the online party size limit.");
     } finally {
       setSaving(false);
     }
@@ -88,6 +105,17 @@ export default function OpeningHours({ timeZone }: { timeZone: string }) {
             })}
           </fieldset>
           <button type="submit" disabled={saving}>Save opening hours</button>
+        </form>
+      )}
+      {days && (
+        <form className="panel form-fields" onSubmit={(event) => void submitPartyLimit(event)}>
+          <label>
+            Maximum online party size
+            <input type="number" min={1} max={2147483647} step={1} value={partyLimit} disabled={saving}
+              onChange={(event) => { setPartyLimit(event.target.value); setNotice(""); setError(""); }} />
+          </label>
+          <p>Leave empty for no separate limit. Staff can still book larger parties manually.</p>
+          <button type="submit" disabled={saving}>Save party size limit</button>
         </form>
       )}
       {error && <p role="alert">{error}</p>}
