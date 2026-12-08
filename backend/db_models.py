@@ -80,6 +80,10 @@ class ReservationDB(Base):
         JSONB, server_default="[]"
     )
 
+    guest_email: Mapped[str | None] = mapped_column(String(254))
+    guest_phone: Mapped[str | None] = mapped_column(String(40))
+    internal_notes: Mapped[str | None] = mapped_column(String(1000))
+    source: Mapped[str | None] = mapped_column(String(20))
     guest_name: Mapped[str] = mapped_column(
         String(100),
         nullable=False,

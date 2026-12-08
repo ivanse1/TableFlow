@@ -22,6 +22,8 @@ from services.reservations import (
     get_locked_reservation
 )
 
+OPTIONAL_DETAILS = ("guest_email", "guest_phone", "internal_notes", "source")
+
 router = APIRouter(
     prefix="/api/reservations",
     tags=["Reservations"],
@@ -41,6 +43,10 @@ def to_reservation_response(
     return ReservationResponse(
         id=reservation.id,
         guest_name=reservation.guest_name,
+        guest_email=reservation.guest_email,
+        guest_phone=reservation.guest_phone,
+        internal_notes=reservation.internal_notes,
+        source=reservation.source,
         status=reservation.status,
         arrived_at=reservation.arrived_at,
         departed_at=reservation.departed_at,
@@ -123,6 +129,7 @@ def create_reservation(
         restaurant_id=account.restaurant_id,
         guest_name=reservation_data.guest_name,
         guest_count=reservation_data.guest_count,
+        **reservation_data.model_dump(include=set(OPTIONAL_DETAILS)),
         starts_at=reservation_data.starts_at,
         ends_at=reservation_data.ends_at,
     )
@@ -169,7 +176,7 @@ def update_reservation(
 
     changes = update_data.model_dump(exclude_unset=True)
 
-    if any(value is None for value in changes.values()):
+    if any(value is None for field, value in changes.items() if field not in OPTIONAL_DETAILS):
         raise HTTPException(
             status_code=422,
             detail="Null values are not allowed.",
@@ -248,6 +255,7 @@ def update_reservation(
         )
 
     for field in (
+        *OPTIONAL_DETAILS,
         "guest_name",
         "guest_count",
         "starts_at",

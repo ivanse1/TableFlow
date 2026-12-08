@@ -1,6 +1,6 @@
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 
 ReservationStatus = Literal["scheduled", "arrived", "departed", "cancelled", "no_show"]
 
@@ -36,7 +36,17 @@ class RestaurantTableUpdate(BaseModel):
     x: float | None = None
     y: float | None = None
 
-class ReservationResponse(BaseModel):
+ReservationSource = Literal["phone", "email", "in_person", "other"]
+
+
+class ReservationDetails(BaseModel):
+    guest_email: Annotated[EmailStr, Field(max_length=254)] | None = None
+    guest_phone: Annotated[str, Field(max_length=40, pattern=r"^\+?[0-9 ().-]*[0-9][0-9 ().-]*$")] | None = None
+    internal_notes: Annotated[str, Field(max_length=1000)] | None = None
+    source: ReservationSource | None = None
+
+
+class ReservationResponse(ReservationDetails):
     status: ReservationStatus
     arrived_at: datetime | None
     departed_at: datetime | None
@@ -48,14 +58,14 @@ class ReservationResponse(BaseModel):
     ends_at: datetime
     table_ids: list[int]    
 
-class ReservationCreate(BaseModel):
+class ReservationCreate(ReservationDetails):
     guest_name: str = Field(min_length=1, max_length=100)
     guest_count: int = Field(gt=0)
     starts_at: datetime
     ends_at: datetime
     table_ids: list[int] = Field(default_factory=list)    
 
-class ReservationUpdate(BaseModel):
+class ReservationUpdate(ReservationDetails):
     guest_name: str | None = Field(
         default=None,
         min_length=1,

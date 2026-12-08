@@ -3,13 +3,13 @@
 1. **Готово.** Alembic: версионирование схемы и переход с существующей базы.
 2. **Готово.** Статусы: arrived_at, departed_at, No-show, отмена ошибочных отметок, фильтры и история изменений.
 3. **Готово.** Рестораны, личные аккаунты, роли Owner / Manager / Staff, изоляция данных и общий планшет.
-4. **В работе.** Настройки ресторана: часовой пояс, часы работы, длительность брони и ограничения размера компании. Контакты гостей, заметки и источник.
+4. **Готово.** Настройки ресторана: часовой пояс, часы работы, длительность брони и ограничения размера компании. Контакты гостей, заметки и источник.
 5. Отдельный редактор зала: создание, перемещение, изменение и удаление столов с учётом существующих броней.
 6. Работа на нескольких устройствах: обновление списка и карты, конкурирующие изменения, восстановление соединения.
 7. Защищённый пилот: ПК и iPad, HTTPS, резервные копии, проверка восстановления, журнал ошибок и базовая защита.
 8. Календарь с двумя представлениями: дни × время и столы × время.
-9. Онлайн-бронирование: расчёт доступности, страница ресторана, виджет и API для собственных форм.
-10. Переписка с гостями: шаблоны, отправка из брони, получение ответов и история.
+9. Онлайн-бронирование: расчёт доступности, страница ресторана, виджет и API для собственных форм. Для гостевой брони требуется телефон или email.
+10. Переписка с гостями: шаблоны, отправка из брони, получение ответов из почты и история переписки. Внутренние заметки остаются в рабочей карточке брони.
 11. Внешние источники: ссылки Google, проверка доступа к Reserve with Google, API и webhooks с защитой от дублей.
 12. Вкладка отчётности: гости, брони, отмены, неявки, загрузка и источники. Состав отчётов согласуем отдельно.
 13. Веб-релиз и PWA: удобство, доступность, производительность и установка. Затем отдельная мобильная сборка.
@@ -36,6 +36,7 @@
 - Step 4 opening hours complete: owners and managers can save restaurant-local weekly hours, including closed days and overnight periods. Apply these hours to guest availability in step 9.
 - Step 4 booking times complete: weekly last online seating and one standard duration per restaurant. Manual bookings and time changes must fit within configured hours. Guest slot calculation is part of step 9.
 - Step 4 party size setting complete: owners and managers can save or clear a restaurant-wide maximum online party size independently of opening hours. Guest booking will apply this limit in step 9.
+- Step 4 complete: manual reservations support optional guest email and phone, internal notes and booking source. Guest contact requirements and email conversation are scheduled for steps 9 and 10.
 
 Staff should be able to adjust table capacity for the current shift before online booking is added. Permanent floor plan and capacity changes belong in the manager and owner editor.
 

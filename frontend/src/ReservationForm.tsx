@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { FormEvent } from "react";
 
 import { createReservation, updateReservation } from "./api";
-import type { Reservation, RestaurantTable } from "./types";
+import type { Reservation, ReservationSource, RestaurantTable } from "./types";
 
 import { DateTime } from "luxon";
 
@@ -65,6 +65,10 @@ export default function ReservationForm({
 
     const guestName = String(fields.get("guestName") ?? "").trim();
     const guestCount = Number(fields.get("guestCount"));
+    const guestEmail = String(fields.get("guestEmail") ?? "").trim() || null;
+    const guestPhone = String(fields.get("guestPhone") ?? "").trim() || null;
+    const internalNotes = String(fields.get("internalNotes") ?? "").trim() || null;
+    const source = (String(fields.get("source") ?? "") || null) as ReservationSource | null;
     const startInput = fields.get("startsAt");
     const endInput = fields.get("endsAt");
     const startUnchanged = !!reservation && startInput === initialStart;
@@ -103,6 +107,10 @@ export default function ReservationForm({
         const changes = {
           ...(guestName !== reservation.guest_name && { guest_name: guestName }),
           ...(guestCount !== reservation.guest_count && { guest_count: guestCount }),
+          ...(guestEmail !== reservation.guest_email && { guest_email: guestEmail }),
+          ...(guestPhone !== reservation.guest_phone && { guest_phone: guestPhone }),
+          ...(internalNotes !== reservation.internal_notes && { internal_notes: internalNotes }),
+          ...(source !== reservation.source && { source }),
           ...(!startUnchanged && { starts_at: startsAt.toISOString() }),
           ...(!endUnchanged && { ends_at: endsAt.toISOString() }),
           ...(!sameTables && { table_ids: tableIds }),
@@ -121,6 +129,10 @@ export default function ReservationForm({
       const created = await createReservation({
         guest_name: guestName,
         guest_count: guestCount,
+        guest_email: guestEmail,
+        guest_phone: guestPhone,
+        internal_notes: internalNotes,
+        source,
         starts_at: startsAt.toISOString(),
         ends_at: endsAt.toISOString(),
         table_ids: tableIds,
@@ -173,6 +185,34 @@ export default function ReservationForm({
             <input name="endsAt" type="datetime-local" defaultValue={initialEnd} required />
           </label>
         </div>
+
+        <fieldset>
+          <legend>Guest details (optional)</legend>
+          <div className="form-fields">
+            <label>
+              Guest email
+              <input name="guestEmail" type="email" maxLength={254} defaultValue={reservation?.guest_email ?? ""} />
+            </label>
+            <label>
+              Guest phone
+              <input name="guestPhone" type="tel" maxLength={40} defaultValue={reservation?.guest_phone ?? ""} />
+            </label>
+            <label>
+              Booking source
+              <select name="source" defaultValue={reservation?.source ?? ""}>
+                <option value="">Not specified</option>
+                <option value="phone">Phone</option>
+                <option value="email">Email</option>
+                <option value="in_person">In person</option>
+                <option value="other">Other</option>
+              </select>
+            </label>
+            <label>
+              Internal notes
+              <textarea name="internalNotes" maxLength={1000} defaultValue={reservation?.internal_notes ?? ""} />
+            </label>
+          </div>
+        </fieldset>
 
         <p>Enter reservation times in {restaurantTimeZone} time.</p>
 

@@ -309,3 +309,38 @@ async def test_missing_reservation(client):
 
     response = await client.delete("/api/reservations/0")
     assert response.status_code == 404
+
+async def test_reservation_details_are_optional_and_independently_editable(client):
+    path = "/api/reservations"
+    details = {
+        "guest_email": "guest@example.com",
+        "guest_phone": "+358 40 123 4567",
+        "internal_notes": "Prefers a quiet table.",
+        "source": "phone",
+    }
+    for invalid in ({"guest_email": "invalid"}, {"guest_phone": "no digits"}, {"source": "invalid"}):
+        response = await client.post(path, json=reservation_payload([], **invalid))
+        assert response.status_code == 422
+
+    created = await client.post(path, json=reservation_payload([], **details))
+    assert created.status_code == 201
+    reservation_id = created.json()["id"]
+    assert {key: created.json()[key] for key in details} == details
+
+    response = await client.patch(f"{path}/{reservation_id}", json={
+        "guest_email": None,
+        "internal_notes": None,
+        "source": "email",
+    })
+    assert response.status_code == 200
+    listing = await client.get(path)
+    saved = next(item for item in listing.json() if item["id"] == reservation_id)
+    assert saved["guest_email"] is None
+    assert saved["internal_notes"] is None
+    assert saved["guest_phone"] == details["guest_phone"]
+    assert saved["source"] == "email"
+    assert (await client.patch(f"{path}/{reservation_id}", json={"guest_name": None})).status_code == 422
+
+    no_details = await client.post(path, json=reservation_payload([]))
+    assert no_details.status_code == 201
+    assert all(no_details.json()[key] is None for key in details)

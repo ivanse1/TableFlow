@@ -8,6 +8,8 @@ export type RestaurantTable = {
 
 export type ReservationStatus = "scheduled" | "arrived" | "departed" | "cancelled" | "no_show";
 
+export type ReservationSource = "phone" | "email" | "in_person" | "other";
+
 export type Reservation = {
   status: ReservationStatus;
   arrived_at: string | null;
@@ -20,11 +22,19 @@ export type Reservation = {
   id: number;
   guest_name: string;
   guest_count: number;
+  guest_email: string | null;
+  guest_phone: string | null;
+  internal_notes: string | null;
+  source: ReservationSource | null;
   starts_at: string;
   ends_at: string;
   table_ids: number[];
 };
 
-export type ReservationCreate = Omit<Reservation, "id" | "status" | "arrived_at" | "departed_at" | "status_history">;
+type ReservationDetailField = "guest_email" | "guest_phone" | "internal_notes" | "source";
+
+export type ReservationCreate =
+  Omit<Reservation, "id" | "status" | "arrived_at" | "departed_at" | "status_history" | ReservationDetailField>
+  & Partial<Pick<Reservation, ReservationDetailField>>;
 
 export type ReservationUpdate = Partial<ReservationCreate>;

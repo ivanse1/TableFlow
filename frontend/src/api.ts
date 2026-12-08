@@ -152,7 +152,7 @@ async function saveReservation(
 
   if (response.status === 422) {
     const body = await response.json().catch(() => null);
-    throw new Error(typeof body?.detail === "string" ? body.detail : "Check the guest name, guest count, and reservation times.");
+    throw new Error(typeof body?.detail === "string" ? body.detail : "Check the reservation details, including contact information and times.");
   }
 
   if (!response.ok) {
