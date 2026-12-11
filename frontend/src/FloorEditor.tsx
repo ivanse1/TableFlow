@@ -1,15 +1,35 @@
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent, PointerEvent } from "react";
-import { deleteTable, getTables, saveTable } from "./api";
+import { getReservations, getTables, retireTable, saveTable, updateReservation } from "./api";
 import type { TableDetails } from "./api";
-import type { RestaurantTable } from "./types";
+import type { Reservation, RestaurantTable } from "./types";
+import ReservationDialog from "./ReservationDialog";
 import "./FloorEditor.css";
 
 type Draft = TableDetails & { id?: number };
 
-export default function FloorEditor({ onBack }: { onBack: () => void }) {
+type Retirement = { tableId: number; number: number; blockers: number[]; reservations: Reservation[] };
+
+function availableTables(sourceId: number, booking: Reservation, tables: RestaurantTable[], reservations: Reservation[]) {
+  const otherSeats = tables
+    .filter((table) => table.id !== sourceId && booking.table_ids.includes(table.id))
+    .reduce((sum, table) => sum + table.capacity, 0);
+  const start = Date.parse(booking.starts_at);
+  const end = Date.parse(booking.ends_at);
+  const occupied = new Set(reservations
+    .filter((other) => other.id !== booking.id && (other.status === "scheduled" || other.status === "arrived")
+      && Date.parse(other.starts_at) < end && Date.parse(other.ends_at) > start)
+    .flatMap((other) => other.table_ids));
+  return tables
+    .filter((table) => !booking.table_ids.includes(table.id) && !occupied.has(table.id)
+      && otherSeats + table.capacity >= booking.guest_count)
+    .sort((a, b) => a.number - b.number);
+}
+
+export default function FloorEditor({ timeZone, onBack }: { timeZone: string; onBack: () => void }) {
   const [tables, setTables] = useState<RestaurantTable[] | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
+  const [retirement, setRetirement] = useState<Retirement | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const map = useRef<HTMLDivElement>(null);
@@ -82,17 +102,41 @@ export default function FloorEditor({ onBack }: { onBack: () => void }) {
     }
   }
 
-  async function remove() {
-    if (draft?.id === undefined || !window.confirm(`Delete table ${draft.number}?`)) return;
-    const id = draft.id;
+  async function retire(id: number, number: number) {
     setBusy(true);
     setError("");
     try {
-      await deleteTable(id);
+      const blockers = await retireTable(id);
+      if (blockers.length > 0) {
+        const reservations = await getReservations(new AbortController().signal);
+        setRetirement({ tableId: id, number, blockers, reservations });
+        return;
+      }
+      setRetirement(null);
       setTables((current) => current?.filter((table) => table.id !== id) ?? null);
       setDraft(null);
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "Unable to delete the table.");
+      setError(failure instanceof Error ? failure.message : "Unable to retire the table.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function moveBooking(booking: Reservation, targetId: number) {
+    if (!retirement) return;
+    setBusy(true);
+    setError("");
+    try {
+      const updated = await updateReservation(booking.id, {
+        replace_table: { source_id: retirement.tableId, target_id: targetId },
+      });
+      setRetirement((current) => current && {
+        ...current,
+        blockers: current.blockers.filter((id) => id !== booking.id),
+        reservations: current.reservations.map((item) => item.id === updated.id ? updated : item),
+      });
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "Unable to move the reservation.");
     } finally {
       setBusy(false);
     }
@@ -104,7 +148,7 @@ export default function FloorEditor({ onBack }: { onBack: () => void }) {
         <h1>Edit floor plan</h1>
         <button type="button" onClick={onBack} disabled={busy}>Back to reservations</button>
       </header>
-      {error && <p role="alert">{error}</p>}
+      {error && !retirement && <p role="alert">{error}</p>}
       {tables === null && !error && <p role="status">Loading tables…</p>}
       {tables && (
         <div className="floor-editor-layout">
@@ -140,12 +184,48 @@ export default function FloorEditor({ onBack }: { onBack: () => void }) {
                     </label>
                   ))}
                   <button type="submit">Save table</button>
-                  {draft.id !== undefined && <button type="button" onClick={() => void remove()}>Delete table</button>}
+                  {draft.id !== undefined && <button type="button" onClick={() => {
+                    if (draft.id !== undefined && window.confirm(`Retire table ${draft.number} from the floor plan?`)) {
+                      void retire(draft.id, draft.number);
+                    }
+                  }}>Retire table</button>}
                 </fieldset>
               </form>
             )}
           </div>
         </div>
+      )}
+      {retirement && (
+        <ReservationDialog title={`Retire table ${retirement.number}`} variant="transfer" onDismiss={() => {
+          if (!busy) { setRetirement(null); setError(""); }
+        }}>
+          {retirement.blockers.length > 0 ? <p>Move active and upcoming reservations before retiring this table.</p>
+            : <p>All listed reservations have been moved. You can now retire the table.</p>}
+          {retirement.reservations.filter((booking) => retirement.blockers.includes(booking.id)).map((booking) => {
+            const candidates = availableTables(retirement.tableId, booking, saved, retirement.reservations);
+            return (
+              <div key={booking.id} className="floor-editor-transfer">
+                <strong>{booking.guest_name} · {booking.guest_count} guests</strong>
+                <span>{new Date(booking.starts_at).toLocaleString("en-GB", { timeZone })} – {new Date(booking.ends_at).toLocaleString("en-GB", { timeZone })}</span>
+                {candidates.length > 0 ? (
+                  <label>
+                    Move to…
+                    <select value="" disabled={busy} onChange={(event) => {
+                      if (event.target.value) void moveBooking(booking, Number(event.target.value));
+                    }}>
+                      <option value="">Select a table</option>
+                      {candidates.map((table) => <option key={table.id} value={table.id}>Table {table.number} ({table.capacity} seats)</option>)}
+                    </select>
+                  </label>
+                ) : <p>No suitable free table.</p>}
+              </div>
+            );
+          })}
+          {error && <p role="alert">{error}</p>}
+          <button type="button" disabled={busy} onClick={() => void retire(retirement.tableId, retirement.number)}>
+            {retirement.blockers.length > 0 ? "Retry retirement" : "Retire table"}
+          </button>
+        </ReservationDialog>
       )}
     </main>
   );

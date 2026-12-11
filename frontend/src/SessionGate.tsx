@@ -123,7 +123,7 @@ export default function SessionGate() {
 
   const canEditFloor = account?.role === "owner" || account?.role === "manager";
   if (account && canEditFloor && floorEditorOpen) {
-    return <FloorEditor onBack={() => setFloorEditorOpen(false)} />;
+    return <FloorEditor timeZone={account.time_zone} onBack={() => setFloorEditorOpen(false)} />;
   }
 
   if (account) {

@@ -37,4 +37,6 @@ export type ReservationCreate =
   Omit<Reservation, "id" | "status" | "arrived_at" | "departed_at" | "status_history" | ReservationDetailField>
   & Partial<Pick<Reservation, ReservationDetailField>>;
 
-export type ReservationUpdate = Partial<ReservationCreate>;
+export type ReservationUpdate = Partial<ReservationCreate> & {
+  replace_table?: { source_id: number; target_id: number };
+};

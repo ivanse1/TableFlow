@@ -12,3 +12,6 @@
   .floor-editor-layout { grid-template-columns: 1fr; }
   .floor-editor-map { min-height: 280px; height: 45dvh; }
 }
+
+.floor-editor-transfer { display: grid; gap: 6px; margin-block: 12px; }
+.floor-editor-transfer label { display: grid; gap: 4px; }

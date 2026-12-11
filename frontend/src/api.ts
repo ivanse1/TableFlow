@@ -140,12 +140,15 @@ export async function saveTable(details: Partial<TableDetails>, id?: number): Pr
   return response.json();
 }
 
-export async function deleteTable(id: number) {
-  const response = await request(`/tables/${id}`, { method: "DELETE" });
-  if (!response.ok) {
-    const body = await response.json().catch(() => null);
-    throw new Error(typeof body?.detail === "string" ? body.detail : "Unable to delete the table.");
+export async function retireTable(id: number): Promise<number[]> {
+  const response = await request(`/tables/${id}/retire`, { method: "POST" });
+  if (response.ok) return [];
+
+  const body = await response.json().catch(() => null);
+  if (response.status === 409 && Array.isArray(body?.detail?.reservation_ids)) {
+    return body.detail.reservation_ids;
   }
+  throw new Error(typeof body?.detail === "string" ? body.detail : "Unable to retire the table.");
 }
 
 export function getReservations(signal: AbortSignal) {
@@ -168,8 +171,11 @@ async function saveReservation(
   }
 
   if (response.status === 409) {
+    const body = await response.json().catch(() => null);
     throw new Error(
-      "A selected table is already booked for this time. Choose another table or time.",
+      typeof body?.detail === "string" && !body.detail.startsWith("Conflict with reservation ")
+        ? body.detail
+        : "A selected table is already booked for this time. Choose another table or time.",
     );
   }
 

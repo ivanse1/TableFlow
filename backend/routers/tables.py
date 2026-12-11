@@ -1,14 +1,15 @@
+from datetime import UTC, datetime
 from typing import Annotated
 from psycopg.errors import UniqueViolation
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import delete, select
+from sqlalchemy import and_, delete, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from dependencies import get_db
 from routers.auth import CurrentAccount
-from db_models import RestaurantTableDB
+from db_models import ReservationDB, RestaurantTableDB
 from models import (
     RestaurantTable,
     RestaurantTableCreate,
@@ -26,7 +27,8 @@ def get_tables(
     account: CurrentAccount,
 ):
     statement = select(RestaurantTableDB).where(
-        RestaurantTableDB.restaurant_id == account.restaurant_id
+        RestaurantTableDB.restaurant_id == account.restaurant_id,
+        RestaurantTableDB.retired_at.is_(None),
     ).order_by(
         RestaurantTableDB.number
     )
@@ -79,6 +81,7 @@ def update_table(
     table = session.scalar(select(RestaurantTableDB).where(
         RestaurantTableDB.id == table_id,
         RestaurantTableDB.restaurant_id == account.restaurant_id,
+        RestaurantTableDB.retired_at.is_(None),
     ))
 
     if table is None:
@@ -113,6 +116,40 @@ def update_table(
 
     session.refresh(table)
     return table
+
+
+@router.post("/{table_id}/retire", status_code=204)
+def retire_table(
+    table_id: int,
+    session: Annotated[Session, Depends(get_db)],
+    account: CurrentAccount,
+):
+    require_table_manager(account.role)
+    table = session.scalar(select(RestaurantTableDB).where(
+        RestaurantTableDB.id == table_id,
+        RestaurantTableDB.restaurant_id == account.restaurant_id,
+    ).with_for_update())
+    if table is None:
+        raise HTTPException(404, "Table not found.")
+    if table.retired_at is not None:
+        return
+
+    now = datetime.now(UTC)
+    blockers = session.scalars(select(ReservationDB.id).where(
+        ReservationDB.restaurant_id == account.restaurant_id,
+        ReservationDB.tables.any(RestaurantTableDB.id == table_id),
+        or_(ReservationDB.status == "arrived", and_(
+            ReservationDB.status == "scheduled", ReservationDB.ends_at > now,
+        )),
+    ).order_by(ReservationDB.starts_at)).all()
+    if blockers:
+        raise HTTPException(409, detail={
+            "message": "Move active and upcoming reservations before retiring this table.",
+            "reservation_ids": blockers,
+        })
+
+    table.retired_at = now
+    session.commit()
 
 
 @router.delete("/{table_id}", status_code=204)

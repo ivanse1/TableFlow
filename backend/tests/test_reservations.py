@@ -355,3 +355,41 @@ async def test_cannot_delete_table_linked_to_reservation(client, table_ids):
     listing = await client.get("/api/reservations")
     reservation = next(item for item in listing.json() if item["id"] == created.json()["id"])
     assert reservation["table_ids"] == [table_id]
+
+
+async def test_retire_table_preserves_history_and_requires_moving_future_booking(client, table_ids):
+    source, target = table_ids
+    old = await client.post("/api/reservations", json=reservation_payload(
+        [source], starts_at="2000-01-01T18:00:00Z", ends_at="2000-01-01T19:00:00Z",
+    ))
+    future = await client.post("/api/reservations", json=reservation_payload(
+        [source], starts_at="2099-01-01T18:00:00Z", ends_at="2099-01-01T19:00:00Z",
+    ))
+    assert old.status_code == future.status_code == 201
+    retire = f"/api/tables/{source}/retire"
+    response = await client.post(retire)
+    assert response.status_code == 409
+    assert response.json()["detail"]["reservation_ids"] == [future.json()["id"]]
+
+    url = f"/api/reservations/{future.json()['id']}"
+    replacement = {"replace_table": {"source_id": source, "target_id": target}}
+    assert (await client.patch(url, json={**replacement, "guest_count": 5})).status_code == 422
+    conflict = await client.post("/api/reservations", json=reservation_payload(
+        [target], starts_at="2099-01-01T18:00:00Z", ends_at="2099-01-01T19:00:00Z",
+    ))
+    assert conflict.status_code == 201
+    assert (await client.patch(url, json=replacement)).status_code == 409
+    assert (await client.delete(f"/api/reservations/{conflict.json()['id']}")).status_code == 204
+    moved = await client.patch(url, json=replacement)
+    assert moved.status_code == 200
+    assert moved.json()["table_ids"] == [target]
+    assert (await client.patch(url, json=replacement)).status_code == 409
+    assert (await client.post(retire)).status_code == 204
+    listing = await client.get("/api/tables")
+    assert source not in {table["id"] for table in listing.json()}
+
+    listing = await client.get("/api/reservations")
+    history = next(item for item in listing.json() if item["id"] == old.json()["id"])
+    assert history["table_ids"] == [source]
+    assert (await client.post("/api/reservations", json=reservation_payload([source]))).status_code == 404
+    assert (await client.patch(url, json={"table_ids": [source]})).status_code == 409

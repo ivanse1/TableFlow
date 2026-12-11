@@ -65,7 +65,13 @@ class ReservationCreate(ReservationDetails):
     ends_at: datetime
     table_ids: list[int] = Field(default_factory=list)    
 
+class TableReplacement(BaseModel):
+    source_id: int
+    target_id: int
+
+
 class ReservationUpdate(ReservationDetails):
+    replace_table: TableReplacement | None = None
     guest_name: str | None = Field(
         default=None,
         min_length=1,

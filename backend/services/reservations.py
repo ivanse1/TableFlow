@@ -55,6 +55,7 @@ def get_locked_tables(
         )
         .order_by(RestaurantTableDB.id)
         .with_for_update()
+        .execution_options(populate_existing=True)
     )
 
     return list(session.scalars(statement).all())

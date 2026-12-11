@@ -37,7 +37,7 @@
 - Step 4 booking times complete: weekly last online seating and one standard duration per restaurant. Manual bookings and time changes must fit within configured hours. Guest slot calculation is part of step 9.
 - Step 4 party size setting complete: owners and managers can save or clear a restaurant-wide maximum online party size independently of opening hours. Guest booking will apply this limit in step 9.
 - Step 4 complete: manual reservations support optional guest email and phone, internal notes and booking source. Guest contact requirements and email conversation are scheduled for steps 9 and 10.
-- Step 5 complete: owners and managers can create, move, edit and delete tables in a separate floor editor. Tables referenced by reservations cannot be deleted.
+- Step 5 complete: owners and managers can create, move, edit and delete tables in a separate floor editor. Table retirement preserves reservation history. Active and upcoming reservations can be moved manually to suitable free tables before retirement. A suggested destination is a follow-up.
 
 Staff should be able to adjust table capacity for the current shift before online booking is added. Permanent floor plan and capacity changes belong in the manager and owner editor.
 

@@ -105,7 +105,7 @@ def create_reservation(
 
     tables = get_locked_tables(session, table_ids, account.restaurant_id)
 
-    if len(tables) != len(table_ids):
+    if len(tables) != len(table_ids) or any(table.retired_at is not None for table in tables):
         raise HTTPException(
             status_code=404,
             detail="One or more tables not found.",
@@ -199,7 +199,19 @@ def update_reservation(
         for table in reservation.tables
     ]
 
-    if "table_ids" in changes:
+    replacement = update_data.replace_table
+    if replacement is not None:
+        if account.role not in {"owner", "manager"}:
+            raise HTTPException(403, "Replacing a table in the floor editor requires a manager or owner.")
+        if "table_ids" in changes:
+            raise HTTPException(422, "Send either a table replacement or a list of tables.")
+        if replacement.source_id not in current_table_ids or replacement.target_id in current_table_ids:
+            raise HTTPException(409, "Table assignments changed. Refresh and try again.")
+        table_ids = [
+            replacement.target_id if table_id == replacement.source_id else table_id
+            for table_id in current_table_ids
+        ]
+    elif "table_ids" in changes:
         table_ids = changes["table_ids"]
     else:
         table_ids = current_table_ids
@@ -239,6 +251,12 @@ def update_reservation(
         for table_id in table_ids
     ]
 
+    time_changed = new_start != reservation.starts_at or new_end != reservation.ends_at
+    if any(table.retired_at is not None and (time_changed or table.id not in current_table_ids) for table in tables):
+        raise HTTPException(409, "Choose an active table.")
+    if replacement is not None and sum(table.capacity for table in tables) < changes.get("guest_count", reservation.guest_count):
+        raise HTTPException(422, "The selected tables do not have enough seats.")
+
     conflict = find_reservation_conflict(
         session,
         table_ids,
@@ -264,7 +282,7 @@ def update_reservation(
         if field in changes:
             setattr(reservation, field, changes[field])
 
-    if "table_ids" in changes:
+    if replacement is not None or "table_ids" in changes:
         reservation.tables = tables
 
     try:
@@ -318,7 +336,9 @@ def update_reservation_status(
             raise HTTPException(status_code=409, detail="Invalid status transition.")
 
         table_ids = [table.id for table in reservation.tables]
-        get_locked_tables(session, table_ids, account.restaurant_id)
+        tables = get_locked_tables(session, table_ids, account.restaurant_id)
+        if data.status in {"scheduled", "arrived"} and any(table.retired_at is not None for table in tables):
+            raise HTTPException(409, "This reservation is assigned to a retired table.")
         now = datetime.now(UTC)
 
         if data.status == "no_show" and now < reservation.starts_at:
