@@ -2,7 +2,7 @@ from typing import Annotated
 from psycopg.errors import UniqueViolation
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -122,20 +122,14 @@ def delete_table(
     account: CurrentAccount,
 ):
     require_table_manager(account.role)
-    table = session.scalar(select(RestaurantTableDB).where(
-        RestaurantTableDB.id == table_id,
-        RestaurantTableDB.restaurant_id == account.restaurant_id,
-    ))
-
-    if table is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Table not found.",
-        )
-
-    session.delete(table)
-
     try:
+        # Keep reservation links intact and let the database enforce the foreign key.
+        result = session.execute(delete(RestaurantTableDB).where(
+            RestaurantTableDB.id == table_id,
+            RestaurantTableDB.restaurant_id == account.restaurant_id,
+        ))
+        if result.rowcount == 0:
+            raise HTTPException(status_code=404, detail="Table not found.")
         session.commit()
     except IntegrityError:
         session.rollback()

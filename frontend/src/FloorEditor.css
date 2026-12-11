@@ -1,0 +1,14 @@
+.floor-editor { padding: clamp(12px, 2vw, 24px); }
+.floor-editor > header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 16px; }
+.floor-editor-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(230px, 300px); gap: 16px; }
+.floor-editor-map { position: relative; min-height: 360px; height: 65dvh; overflow: hidden; }
+.floor-editor-map button { position: absolute; transform: translate(-50%, -50%); touch-action: none; user-select: none; cursor: grab; white-space: nowrap; }
+.floor-editor-map button[aria-pressed="true"] { outline: 3px solid #ca8729; }
+.floor-editor form { margin-top: 16px; }
+.floor-editor form fieldset { display: grid; gap: 10px; }
+.floor-editor form label { display: grid; gap: 4px; }
+.floor-editor form input { width: 100%; }
+@media (max-width: 700px) {
+  .floor-editor-layout { grid-template-columns: 1fr; }
+  .floor-editor-map { min-height: 280px; height: 45dvh; }
+}

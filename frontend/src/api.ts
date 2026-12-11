@@ -125,6 +125,29 @@ export function getTables(signal: AbortSignal) {
   return getJson<RestaurantTable[]>("/tables", signal);
 }
 
+export type TableDetails = Omit<RestaurantTable, "id">;
+
+export async function saveTable(details: Partial<TableDetails>, id?: number): Promise<RestaurantTable> {
+  const response = await request(id === undefined ? "/tables" : `/tables/${id}`, {
+    method: id === undefined ? "POST" : "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(details),
+  });
+  if (!response.ok) {
+    const body = await response.json().catch(() => null);
+    throw new Error(typeof body?.detail === "string" ? body.detail : "Unable to save the table.");
+  }
+  return response.json();
+}
+
+export async function deleteTable(id: number) {
+  const response = await request(`/tables/${id}`, { method: "DELETE" });
+  if (!response.ok) {
+    const body = await response.json().catch(() => null);
+    throw new Error(typeof body?.detail === "string" ? body.detail : "Unable to delete the table.");
+  }
+}
+
 export function getReservations(signal: AbortSignal) {
   return getJson<Reservation[]>("/reservations", signal);
 }

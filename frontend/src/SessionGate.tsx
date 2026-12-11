@@ -3,6 +3,7 @@ import type { FormEvent } from "react";
 import { changePassword, getAccount, SESSION_EXPIRED, signIn, signOut } from "./api";
 import type { SessionProfile } from "./api";
 import App from "./App";
+import FloorEditor from "./FloorEditor";
 import OpeningHours from "./OpeningHours";
 import StaffCreateForm from "./StaffCreateForm";
 
@@ -11,6 +12,7 @@ export default function SessionGate() {
   const [checking, setChecking] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [floorEditorOpen, setFloorEditorOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [notice, setNotice] = useState("");
 
@@ -19,6 +21,7 @@ export default function SessionGate() {
     function expire() {
       setAccount(null);
       setProfileOpen(false);
+      setFloorEditorOpen(false);
       setChecking(false);
     }
     window.addEventListener(SESSION_EXPIRED, expire);
@@ -118,8 +121,13 @@ export default function SessionGate() {
     );
   }
 
+  const canEditFloor = account?.role === "owner" || account?.role === "manager";
+  if (account && canEditFloor && floorEditorOpen) {
+    return <FloorEditor onBack={() => setFloorEditorOpen(false)} />;
+  }
+
   if (account) {
-    return <App restaurantTimeZone={account.time_zone} accountEmail={account.email} onProfile={() => { setError(""); setProfileOpen(true); }} onLogout={() => void logout()} logoutPending={busy} logoutError={error} />;
+    return <App restaurantTimeZone={account.time_zone} accountEmail={account.email} onEditFloor={canEditFloor ? () => setFloorEditorOpen(true) : undefined} onProfile={() => { setError(""); setProfileOpen(true); }} onLogout={() => void logout()} logoutPending={busy} logoutError={error} />;
   }
 
   return (

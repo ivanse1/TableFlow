@@ -344,3 +344,14 @@ async def test_reservation_details_are_optional_and_independently_editable(clien
     no_details = await client.post(path, json=reservation_payload([]))
     assert no_details.status_code == 201
     assert all(no_details.json()[key] is None for key in details)
+
+
+async def test_cannot_delete_table_linked_to_reservation(client, table_ids):
+    table_id = table_ids[0]
+    created = await client.post("/api/reservations", json=reservation_payload([table_id]))
+    assert created.status_code == 201
+    deletion = await client.delete(f"/api/tables/{table_id}")
+    assert deletion.status_code == 409
+    listing = await client.get("/api/reservations")
+    reservation = next(item for item in listing.json() if item["id"] == created.json()["id"])
+    assert reservation["table_ids"] == [table_id]
