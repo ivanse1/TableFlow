@@ -23,7 +23,7 @@ function availableTables(sourceId: number, booking: Reservation, tables: Restaur
   return tables
     .filter((table) => !booking.table_ids.includes(table.id) && !occupied.has(table.id)
       && otherSeats + table.capacity >= booking.guest_count)
-    .sort((a, b) => a.number - b.number);
+    .sort((a, b) => a.capacity - b.capacity || a.number - b.number);
 }
 
 export default function FloorEditor({ timeZone, onBack }: { timeZone: string; onBack: () => void }) {
@@ -203,18 +203,19 @@ export default function FloorEditor({ timeZone, onBack }: { timeZone: string; on
             : <p>All listed reservations have been moved. You can now retire the table.</p>}
           {retirement.reservations.filter((booking) => retirement.blockers.includes(booking.id)).map((booking) => {
             const candidates = availableTables(retirement.tableId, booking, saved, retirement.reservations);
+            const recommended = candidates[0];
             return (
               <div key={booking.id} className="floor-editor-transfer">
                 <strong>{booking.guest_name} · {booking.guest_count} guests</strong>
                 <span>{new Date(booking.starts_at).toLocaleString("en-GB", { timeZone })} – {new Date(booking.ends_at).toLocaleString("en-GB", { timeZone })}</span>
-                {candidates.length > 0 ? (
+                {recommended ? (
                   <label>
                     Move to…
                     <select value="" disabled={busy} onChange={(event) => {
                       if (event.target.value) void moveBooking(booking, Number(event.target.value));
                     }}>
-                      <option value="">Select a table</option>
-                      {candidates.map((table) => <option key={table.id} value={table.id}>Table {table.number} ({table.capacity} seats)</option>)}
+                      <option value="">Recommended: Table {recommended.number} ({recommended.capacity} seats)</option>
+                      {candidates.map((table) => <option key={table.id} value={table.id}>Table {table.number} ({table.capacity} seats){table.id === recommended.id ? " - Recommended" : ""}</option>)}
                     </select>
                   </label>
                 ) : <p>No suitable free table.</p>}
