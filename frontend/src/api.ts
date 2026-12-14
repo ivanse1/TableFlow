@@ -195,15 +195,15 @@ export function createReservation(reservation: ReservationCreate) {
   return saveReservation("/reservations", "POST", reservation);
 }
 
-export function updateReservation(id: number, changes: ReservationUpdate) {
-  return saveReservation(`/reservations/${id}`, "PATCH", changes);
+export function updateReservation({ id, version }: Reservation, changes: ReservationUpdate) {
+  return saveReservation(`/reservations/${id}?version=${version}`, "PATCH", changes);
 }
 
 export async function updateReservationStatus(
-  id: number,
+  { id, version }: Reservation,
   status: Reservation["status"],
 ): Promise<Reservation> {
-  const response = await request(`/reservations/${id}/status`, {
+  const response = await request(`/reservations/${id}/status?version=${version}`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ status }),

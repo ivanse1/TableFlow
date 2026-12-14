@@ -1,7 +1,7 @@
 from datetime import UTC, datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -29,6 +29,14 @@ router = APIRouter(
     tags=["Reservations"],
 )
 
+def check_version(reservation: ReservationDB, version: int) -> None:
+    if reservation.version != version:
+        raise HTTPException(
+            status_code=409,
+            detail="This reservation has changed. Reload the latest data and review it before retrying.",
+        )
+
+
 def require_opening_hours(
     session: Session, restaurant_id: int, starts_at: datetime, ends_at: datetime,
 ) -> None:
@@ -42,6 +50,7 @@ def to_reservation_response(
 ) -> ReservationResponse:
     return ReservationResponse(
         id=reservation.id,
+        version=reservation.version,
         guest_name=reservation.guest_name,
         guest_email=reservation.guest_email,
         guest_phone=reservation.guest_phone,
@@ -155,6 +164,7 @@ def create_reservation(
 )
 def update_reservation(
     reservation_id: int,
+    version: Annotated[int, Query(ge=1)],
     update_data: ReservationUpdate,
     session: Annotated[Session, Depends(get_db)],
     account: CurrentAccount,
@@ -170,6 +180,8 @@ def update_reservation(
             status_code=404,
             detail="Reservation not found.",
         )
+
+    check_version(reservation, version)
 
     if reservation.status in {"departed", "cancelled", "no_show"}:
         raise HTTPException(status_code=409, detail="This reservation is closed.")
@@ -285,6 +297,7 @@ def update_reservation(
     if replacement is not None or "table_ids" in changes:
         reservation.tables = tables
 
+    reservation.version += 1
     try:
         session.commit()
     except IntegrityError:
@@ -297,6 +310,7 @@ def update_reservation(
 
 
 def record_status(reservation: ReservationDB, status: str, now: datetime) -> None:
+    reservation.version += 1
     previous = reservation.status
     if status == "arrived" and previous == "scheduled":
         reservation.arrived_at = now
@@ -317,6 +331,7 @@ def record_status(reservation: ReservationDB, status: str, now: datetime) -> Non
 @router.patch("/{reservation_id}/status", response_model=ReservationResponse)
 def update_reservation_status(
     reservation_id: int,
+    version: Annotated[int, Query(ge=1)],
     data: ReservationStatusUpdate,
     session: Annotated[Session, Depends(get_db)],
     account: CurrentAccount,
@@ -324,6 +339,8 @@ def update_reservation_status(
     reservation = get_locked_reservation(session, reservation_id, account.restaurant_id)
     if reservation is None:
         raise HTTPException(status_code=404, detail="Reservation not found.")
+
+    check_version(reservation, version)
 
     allowed = {
         "scheduled": {"arrived", "cancelled", "no_show"},
@@ -363,6 +380,7 @@ def update_reservation_status(
 @router.delete("/{reservation_id}", status_code=204)
 def delete_reservation(
     reservation_id: int,
+    version: Annotated[int, Query(ge=1)],
     session: Annotated[Session, Depends(get_db)],
     account: CurrentAccount,
 ):
@@ -377,6 +395,8 @@ def delete_reservation(
             status_code=404,
             detail="Reservation not found.",
         )
+
+    check_version(reservation, version)
 
     table_ids = [
         table.id

@@ -186,7 +186,7 @@ export default function FloorPlan({
     saving.current = true;
     setError("");
     try {
-      const updated = await updateReservation(reservation.id, {
+      const updated = await updateReservation(reservation, {
         table_ids: reservation.table_ids.map((id) =>
           id === sourceId ? destination : id,
         ),

@@ -46,7 +46,7 @@ export default function ReservationTransfer({
     setIsSaving(true);
 
     try {
-      const updated = await updateReservation(reservation.id, {
+      const updated = await updateReservation(reservation, {
         table_ids: tableIds,
       });
       onSaved(updated);

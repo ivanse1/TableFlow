@@ -244,7 +244,7 @@ export default function App({ restaurantTimeZone, accountEmail, onProfile, onEdi
     setCancellingId(reservation.id);
 
     try {
-      const updated = await updateReservationStatus(reservation.id, status);
+      const updated = await updateReservationStatus(reservation, status);
       applySavedReservation(updated);
     } catch (error) {
       setCancelError(

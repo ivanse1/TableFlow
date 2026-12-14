@@ -60,6 +60,7 @@ async def test_reservation_crud(client, table_ids):
 
     response = await client.patch(
         f"/api/reservations/{reservation_id}",
+        params={"version": 1},
         json={
             "guest_name": "Updated Guest",
             "table_ids": [table_ids[1]],
@@ -72,7 +73,8 @@ async def test_reservation_crud(client, table_ids):
     assert response.json()["guest_count"] == 2
 
     response = await client.delete(
-        f"/api/reservations/{reservation_id}"
+        f"/api/reservations/{reservation_id}",
+        params={"version": 2},
     )
 
     assert response.status_code == 204
@@ -102,14 +104,14 @@ async def test_reservation_status_transitions(client, table_ids):
     assert created.json()["status"] == "scheduled"
     path = f"/api/reservations/{created.json()['id']}/status"
 
-    invalid = await client.patch(path, json={"status": "departed"})
+    invalid = await client.patch(path, params={"version": 1}, json={"status": "departed"})
     assert invalid.status_code == 409
 
-    arrived = await client.patch(path, json={"status": "arrived"})
+    arrived = await client.patch(path, params={"version": 1}, json={"status": "arrived"})
     assert arrived.status_code == 200, arrived.text
     assert arrived.json()["status"] == "arrived"
 
-    departed = await client.patch(path, json={"status": "departed"})
+    departed = await client.patch(path, params={"version": 2}, json={"status": "departed"})
     assert departed.status_code == 200, departed.text
     assert departed.json()["status"] == "departed"
 
@@ -117,12 +119,12 @@ async def test_reservation_status_transitions(client, table_ids):
     assert original_arrival is not None
     assert departed.json()["departed_at"] is not None
 
-    restored = await client.patch(path, json={"status": "arrived"})
+    restored = await client.patch(path, params={"version": 3}, json={"status": "arrived"})
     assert restored.status_code == 200, restored.text
     assert restored.json()["arrived_at"] == original_arrival
     assert restored.json()["departed_at"] is None
 
-    reset = await client.patch(path, json={"status": "scheduled"})
+    reset = await client.patch(path, params={"version": 4}, json={"status": "scheduled"})
     assert reset.status_code == 200, reset.text
     assert reset.json()["arrived_at"] is None
     assert [event["status"] for event in reset.json()["status_history"]] == [
@@ -136,13 +138,13 @@ async def test_departure_undo_rejects_rebooked_interval(client, table_ids):
     assert created.status_code == 201, created.text
     path = f"/api/reservations/{created.json()['id']}/status"
 
-    for status in ("arrived", "departed"):
-        response = await client.patch(path, json={"status": status})
+    for version, status in enumerate(("arrived", "departed"), start=1):
+        response = await client.patch(path, params={"version": version}, json={"status": status})
         assert response.status_code == 200, response.text
 
     replacement = await client.post("/api/reservations", json=payload)
     assert replacement.status_code == 201, replacement.text
-    restored = await client.patch(path, json={"status": "arrived"})
+    restored = await client.patch(path, params={"version": 3}, json={"status": "arrived"})
     assert restored.status_code == 409
 
 
@@ -155,22 +157,22 @@ async def test_no_show_requires_started_reservation(client, table_ids, year, exp
     created = await client.post("/api/reservations", json=payload)
     assert created.status_code == 201, created.text
     path = f"/api/reservations/{created.json()['id']}/status"
-    response = await client.patch(path, json={"status": "no_show"})
+    response = await client.patch(path, params={"version": 1}, json={"status": "no_show"})
     assert response.status_code == expected, response.text
     if expected == 200:
         assert response.json()["status"] == "no_show"
 
-        restored = await client.patch(path, json={"status": "scheduled"})
+        restored = await client.patch(path, params={"version": 2}, json={"status": "scheduled"})
         assert restored.status_code == 200, restored.text
         assert restored.json()["status"] == "scheduled"
         event = restored.json()["status_history"][-1]
         assert (event["previous_status"], event["status"]) == ("no_show", "scheduled")
 
-        marked_again = await client.patch(path, json={"status": "no_show"})
+        marked_again = await client.patch(path, params={"version": 3}, json={"status": "no_show"})
         assert marked_again.status_code == 200, marked_again.text
         replacement = await client.post("/api/reservations", json=payload)
         assert replacement.status_code == 201, replacement.text
-        blocked = await client.patch(path, json={"status": "scheduled"})
+        blocked = await client.patch(path, params={"version": 4}, json={"status": "scheduled"})
         assert blocked.status_code == 409
 
 
@@ -246,6 +248,7 @@ async def test_reassignment_conflict(client, table_ids):
 
     response = await client.patch(
         f"/api/reservations/{reservation_id}",
+        params={"version": 1},
         json={"table_ids": [table_ids[0]]},
     )
 
@@ -303,11 +306,12 @@ async def test_missing_table(client):
 async def test_missing_reservation(client):
     response = await client.patch(
         "/api/reservations/0",
+        params={"version": 1},
         json={"guest_name": "Updated Guest"},
     )
     assert response.status_code == 404
 
-    response = await client.delete("/api/reservations/0")
+    response = await client.delete("/api/reservations/0", params={"version": 1})
     assert response.status_code == 404
 
 async def test_reservation_details_are_optional_and_independently_editable(client):
@@ -327,7 +331,7 @@ async def test_reservation_details_are_optional_and_independently_editable(clien
     reservation_id = created.json()["id"]
     assert {key: created.json()[key] for key in details} == details
 
-    response = await client.patch(f"{path}/{reservation_id}", json={
+    response = await client.patch(f"{path}/{reservation_id}", params={"version": 1}, json={
         "guest_email": None,
         "internal_notes": None,
         "source": "email",
@@ -339,7 +343,7 @@ async def test_reservation_details_are_optional_and_independently_editable(clien
     assert saved["internal_notes"] is None
     assert saved["guest_phone"] == details["guest_phone"]
     assert saved["source"] == "email"
-    assert (await client.patch(f"{path}/{reservation_id}", json={"guest_name": None})).status_code == 422
+    assert (await client.patch(f"{path}/{reservation_id}", params={"version": 2}, json={"guest_name": None})).status_code == 422
 
     no_details = await client.post(path, json=reservation_payload([]))
     assert no_details.status_code == 201
@@ -373,17 +377,17 @@ async def test_retire_table_preserves_history_and_requires_moving_future_booking
 
     url = f"/api/reservations/{future.json()['id']}"
     replacement = {"replace_table": {"source_id": source, "target_id": target}}
-    assert (await client.patch(url, json={**replacement, "guest_count": 5})).status_code == 422
+    assert (await client.patch(url, params={"version": 1}, json={**replacement, "guest_count": 5})).status_code == 422
     conflict = await client.post("/api/reservations", json=reservation_payload(
         [target], starts_at="2099-01-01T18:00:00Z", ends_at="2099-01-01T19:00:00Z",
     ))
     assert conflict.status_code == 201
-    assert (await client.patch(url, json=replacement)).status_code == 409
-    assert (await client.delete(f"/api/reservations/{conflict.json()['id']}")).status_code == 204
-    moved = await client.patch(url, json=replacement)
+    assert (await client.patch(url, params={"version": 1}, json=replacement)).status_code == 409
+    assert (await client.delete(f"/api/reservations/{conflict.json()['id']}", params={"version": 1})).status_code == 204
+    moved = await client.patch(url, params={"version": 1}, json=replacement)
     assert moved.status_code == 200
     assert moved.json()["table_ids"] == [target]
-    assert (await client.patch(url, json=replacement)).status_code == 409
+    assert (await client.patch(url, params={"version": 2}, json=replacement)).status_code == 409
     assert (await client.post(retire)).status_code == 204
     listing = await client.get("/api/tables")
     assert source not in {table["id"] for table in listing.json()}
@@ -392,4 +396,33 @@ async def test_retire_table_preserves_history_and_requires_moving_future_booking
     history = next(item for item in listing.json() if item["id"] == old.json()["id"])
     assert history["table_ids"] == [source]
     assert (await client.post("/api/reservations", json=reservation_payload([source]))).status_code == 404
-    assert (await client.patch(url, json={"table_ids": [source]})).status_code == 409
+    assert (await client.patch(url, params={"version": 2}, json={"table_ids": [source]})).status_code == 409
+
+
+async def test_stale_reservation_writes(client, table_ids):
+    path = "/api/reservations"
+    created = await client.post(path, json=reservation_payload(table_ids))
+    original = created.json()
+    assert original["version"] == 1
+    url = f"{path}/{original['id']}"
+    old = {"version": original["version"]}
+    change = {"guest_name": "First editor"}
+    assert (await client.patch(url, json=change)).status_code == 422
+    saved = await client.patch(url, params=old, json=change)
+    assert saved.json()["version"] == 2
+
+    for result in (
+        await client.patch(url, params=old, json={"guest_name": "Second editor"}),
+        await client.patch(url + "/status", params=old, json={"status": "arrived"}),
+        await client.delete(url, params=old),
+    ):
+        assert result.status_code == 409
+        assert "has changed" in result.json()["detail"]
+
+    rows = (await client.get(path)).json()
+    current = next(row for row in rows if row["id"] == original["id"])
+    assert current == saved.json()
+    arrived = await client.patch(
+        url + "/status", params={"version": current["version"]}, json={"status": "arrived"},
+    )
+    assert arrived.json()["version"] == 3

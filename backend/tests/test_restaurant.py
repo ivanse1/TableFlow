@@ -70,5 +70,5 @@ async def test_opening_hours_are_validated_and_scoped(client, db_session, monkey
     created = await client.post(bookings, headers=origin, json=booking)
     assert created.status_code == 201
     url = f"{bookings}/{created.json()['id']}"
-    assert (await client.patch(url, headers=origin, json={"ends_at": "2026-12-07T02:01:00+02:00"})).status_code == 422
-    assert (await client.patch(url, headers=origin, json={"guest_name": "Updated"})).status_code == 200
+    assert (await client.patch(url, headers=origin, params={"version": 1}, json={"ends_at": "2026-12-07T02:01:00+02:00"})).status_code == 422
+    assert (await client.patch(url, headers=origin, params={"version": 1}, json={"guest_name": "Updated"})).status_code == 200

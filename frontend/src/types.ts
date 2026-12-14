@@ -11,6 +11,7 @@ export type ReservationStatus = "scheduled" | "arrived" | "departed" | "cancelle
 export type ReservationSource = "phone" | "email" | "in_person" | "other";
 
 export type Reservation = {
+  version: number;
   status: ReservationStatus;
   arrived_at: string | null;
   departed_at: string | null;
@@ -34,7 +35,7 @@ export type Reservation = {
 type ReservationDetailField = "guest_email" | "guest_phone" | "internal_notes" | "source";
 
 export type ReservationCreate =
-  Omit<Reservation, "id" | "status" | "arrived_at" | "departed_at" | "status_history" | ReservationDetailField>
+  Omit<Reservation, "id" | "version" | "status" | "arrived_at" | "departed_at" | "status_history" | ReservationDetailField>
   & Partial<Pick<Reservation, ReservationDetailField>>;
 
 export type ReservationUpdate = Partial<ReservationCreate> & {

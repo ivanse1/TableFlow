@@ -66,6 +66,7 @@ def test_patch_validates_against_latest_reservation(
         with Session(test_engine) as fresh_session:
             update_reservation(
                 reservation_id=reservation_id,
+                version=1,
                 update_data=ReservationUpdate(
                     ends_at=datetime.fromisoformat(
                         "2026-11-04T18:30:00+02:00"
@@ -78,6 +79,7 @@ def test_patch_validates_against_latest_reservation(
         with pytest.raises(HTTPException) as error:
             update_reservation(
                 reservation_id=reservation_id,
+                version=2,
                 update_data=ReservationUpdate(
                     starts_at=datetime.fromisoformat(
                         "2026-11-04T18:45:00+02:00"

@@ -127,7 +127,7 @@ export default function FloorEditor({ timeZone, onBack }: { timeZone: string; on
     setBusy(true);
     setError("");
     try {
-      const updated = await updateReservation(booking.id, {
+      const updated = await updateReservation(booking, {
         replace_table: { source_id: retirement.tableId, target_id: targetId },
       });
       setRetirement((current) => current && {

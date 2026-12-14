@@ -47,6 +47,7 @@ class ReservationDetails(BaseModel):
 
 
 class ReservationResponse(ReservationDetails):
+    version: int
     status: ReservationStatus
     arrived_at: datetime | None
     departed_at: datetime | None

@@ -121,7 +121,7 @@ export default function ReservationForm({
           return;
         }
 
-        const updated = await updateReservation(reservation.id, changes);
+        const updated = await updateReservation(reservation, changes);
         onSaved(updated);
         return;
       }
