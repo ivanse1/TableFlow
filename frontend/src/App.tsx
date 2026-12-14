@@ -1,6 +1,6 @@
 import type { ReservationMarker } from "./reservationStatus";
 import { getReservationMarker, markerLabels } from "./reservationStatus";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { DateTime } from "luxon";
 
 import { getReservations, getTables, updateReservationStatus } from "./api";
@@ -15,6 +15,7 @@ type LoadState =
   | { status: "error"; message: string }
   | {
       status: "success";
+      stale?: boolean;
       tables: RestaurantTable[];
       reservations: Reservation[];
     };
@@ -141,11 +142,21 @@ export default function App({ restaurantTimeZone, accountEmail, onProfile, onEdi
     () => DateTime.now().setZone(restaurantTimeZone).toISODate() ?? "",
   );
 
+  const paused = editingId !== null || isCreatingReservation;
+  const revision = useRef(0);
+
   useEffect(() => {
-    const controller = new AbortController();
+    if (paused) return;
+
+    let active: AbortController | null = null;
 
     async function loadData() {
-      setState({ status: "loading" });
+      if (document.hidden || active) return;
+
+      const controller = new AbortController();
+      active = controller;
+      const startedAtRevision = revision.current;
+      const timeout = window.setTimeout(() => controller.abort(), 12_000);
 
       try {
         const [tables, reservations] = await Promise.all([
@@ -153,34 +164,43 @@ export default function App({ restaurantTimeZone, accountEmail, onProfile, onEdi
           getReservations(controller.signal),
         ]);
 
-        if (!controller.signal.aborted) {
-          setState({
-            status: "success",
-            tables,
-            reservations,
-          });
+        if (active && startedAtRevision === revision.current) {
+          setState({ status: "success", tables, reservations });
         }
-      } catch (error: unknown) {
-        if (controller.signal.aborted) {
-          return;
-        }
+      } catch (error) {
+        if (!active) return;
 
-        setState({
-          status: "error",
-          message:
-            error instanceof Error
-              ? error.message
-              : "Unable to load data.",
-        });
+        const message = controller.signal.aborted
+          ? "Request timed out."
+          : error instanceof Error ? error.message : "Unable to load data.";
+        controller.abort();
+        setState((current) =>
+          current.status === "success"
+            ? { ...current, stale: true }
+            : { status: "error", message },
+        );
+      } finally {
+        window.clearTimeout(timeout);
+        active = null;
       }
     }
 
     void loadData();
+    const timer = window.setInterval(loadData, 15_000);
+    document.addEventListener("visibilitychange", loadData);
+    window.addEventListener("online", loadData);
 
-    return () => controller.abort();
-  }, [reloadKey]);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", loadData);
+      window.removeEventListener("online", loadData);
+      active?.abort();
+      active = null;
+    };
+  }, [reloadKey, paused]);
 
   function applySavedReservation(reservation: Reservation) {
+    revision.current += 1;
     setState((current) => {
       if (current.status !== "success") {
         return current;
@@ -293,12 +313,15 @@ export default function App({ restaurantTimeZone, accountEmail, onProfile, onEdi
           <h1>TableFlow</h1>
           <p className="subtitle">
             Tables and reservations · {restaurantTimeZone} time
+            {state.status === "success" && state.stale && (
+              <strong role="status"> · Data may be outdated. {paused ? "Sync paused." : "Retrying…"}</strong>
+            )}
           </p>
         </div>
 
         <button
           type="button"
-          disabled={state.status === "loading" || cancellingId !== null}
+          disabled={paused || state.status === "loading" || cancellingId !== null}
           onClick={() => {
             setCancelError("");
             setReloadKey((value) => value + 1);
