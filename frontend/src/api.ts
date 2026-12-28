@@ -2,6 +2,12 @@ import type { Reservation, RestaurantTable, ReservationCreate, ReservationUpdate
 
 const API_URL = `http://${window.location.hostname}:8765/api`;
 
+export function openEvents() {
+  const url = new URL(API_URL + "/events");
+  url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+  return new WebSocket(url);
+}
+
 export const SESSION_EXPIRED = "tableflow-session-expired";
 
 async function request(path: string, options?: RequestInit): Promise<Response> {

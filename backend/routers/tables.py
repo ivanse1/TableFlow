@@ -8,6 +8,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from dependencies import get_db
+from routers.events import commit_and_notify
 from routers.auth import CurrentAccount
 from db_models import ReservationDB, RestaurantTableDB
 from models import (
@@ -51,7 +52,7 @@ def create_table(
     session.add(table)
 
     try:
-        session.commit()
+        commit_and_notify(session, account.restaurant_id)
     except IntegrityError as error:
         session.rollback()
 
@@ -102,7 +103,7 @@ def update_table(
         setattr(table, field, value)
 
     try:
-        session.commit()
+        commit_and_notify(session, account.restaurant_id)
     except IntegrityError as error:
         session.rollback()
 
@@ -149,7 +150,7 @@ def retire_table(
         })
 
     table.retired_at = now
-    session.commit()
+    commit_and_notify(session, account.restaurant_id)
 
 
 @router.delete("/{table_id}", status_code=204)
@@ -167,7 +168,7 @@ def delete_table(
         ))
         if result.rowcount == 0:
             raise HTTPException(status_code=404, detail="Table not found.")
-        session.commit()
+        commit_and_notify(session, account.restaurant_id)
     except IntegrityError:
         session.rollback()
         raise HTTPException(

@@ -7,6 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from dependencies import get_db
+from routers.events import commit_and_notify
 from routers.auth import CurrentAccount
 from db_models import ReservationDB, RestaurantDB
 from services.opening_hours import within_opening_hours
@@ -148,7 +149,7 @@ def create_reservation(
     session.add(reservation)
 
     try:
-        session.commit()
+        commit_and_notify(session, account.restaurant_id)
     except IntegrityError:
         session.rollback()
         raise
@@ -299,7 +300,7 @@ def update_reservation(
 
     reservation.version += 1
     try:
-        session.commit()
+        commit_and_notify(session, account.restaurant_id)
     except IntegrityError:
         session.rollback()
         raise
@@ -371,7 +372,7 @@ def update_reservation_status(
                 raise HTTPException(status_code=409, detail="The reserved time has been booked again.")
 
         record_status(reservation, data.status, now)
-        session.commit()
+        commit_and_notify(session, account.restaurant_id)
         session.refresh(reservation)
 
     return to_reservation_response(reservation)
@@ -413,7 +414,7 @@ def delete_reservation(
     record_status(reservation, "cancelled", datetime.now(UTC))
 
     try:
-        session.commit()
+        commit_and_notify(session, account.restaurant_id)
     except IntegrityError:
         session.rollback()
         raise

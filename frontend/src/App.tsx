@@ -3,7 +3,7 @@ import { getReservationMarker, markerLabels } from "./reservationStatus";
 import { useEffect, useRef, useState } from "react";
 import { DateTime } from "luxon";
 
-import { getReservations, getTables, updateReservationStatus } from "./api";
+import { getReservations, getTables, openEvents, updateReservationStatus } from "./api";
 import type { Reservation, RestaurantTable } from "./types";
 
 import ReservationForm from "./ReservationForm";
@@ -150,8 +150,15 @@ export default function App({ restaurantTimeZone, accountEmail, onProfile, onEdi
 
     let active: AbortController | null = null;
 
+    let disposed = false;
+    let queued = false;
+
     async function loadData() {
-      if (document.hidden || active) return;
+      if (disposed || document.hidden) return;
+      if (active) {
+        queued = true;
+        return;
+      }
 
       const controller = new AbortController();
       active = controller;
@@ -182,15 +189,26 @@ export default function App({ restaurantTimeZone, accountEmail, onProfile, onEdi
       } finally {
         window.clearTimeout(timeout);
         active = null;
+        if (queued && !disposed) {
+          queued = false;
+          void loadData();
+        }
       }
     }
 
+    const socket = openEvents();
+    socket.onopen = loadData;
+    socket.onmessage = (event) => {
+      if (event.data === "changed") void loadData();
+    };
     void loadData();
     const timer = window.setInterval(loadData, 15_000);
     document.addEventListener("visibilitychange", loadData);
     window.addEventListener("online", loadData);
 
     return () => {
+      disposed = true;
+      socket.close();
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", loadData);
       window.removeEventListener("online", loadData);
