@@ -1,3 +1,4 @@
+import { startSync } from "./sync";
 import type { ReservationMarker } from "./reservationStatus";
 import { getReservationMarker, markerLabels } from "./reservationStatus";
 import { useEffect, useRef, useState } from "react";
@@ -152,6 +153,7 @@ export default function App({ restaurantTimeZone, accountEmail, onProfile, onEdi
 
     let disposed = false;
     let queued = false;
+    let retry: number | undefined;
 
     async function loadData() {
       if (disposed || document.hidden) return;
@@ -160,6 +162,7 @@ export default function App({ restaurantTimeZone, accountEmail, onProfile, onEdi
         return;
       }
 
+      window.clearTimeout(retry);
       const controller = new AbortController();
       active = controller;
       const startedAtRevision = revision.current;
@@ -173,6 +176,8 @@ export default function App({ restaurantTimeZone, accountEmail, onProfile, onEdi
 
         if (active && startedAtRevision === revision.current) {
           setState({ status: "success", tables, reservations });
+        } else if (active) {
+          queued = true;
         }
       } catch (error) {
         if (!active) return;
@@ -181,6 +186,7 @@ export default function App({ restaurantTimeZone, accountEmail, onProfile, onEdi
           ? "Request timed out."
           : error instanceof Error ? error.message : "Unable to load data.";
         controller.abort();
+        retry = window.setTimeout(loadData, 15_000);
         setState((current) =>
           current.status === "success"
             ? { ...current, stale: true }
@@ -196,22 +202,15 @@ export default function App({ restaurantTimeZone, accountEmail, onProfile, onEdi
       }
     }
 
-    const socket = openEvents();
-    socket.onopen = loadData;
-    socket.onmessage = (event) => {
-      if (event.data === "changed") void loadData();
-    };
+    const stopSync = startSync(openEvents, loadData);
     void loadData();
-    const timer = window.setInterval(loadData, 15_000);
     document.addEventListener("visibilitychange", loadData);
-    window.addEventListener("online", loadData);
 
     return () => {
       disposed = true;
-      socket.close();
-      window.clearInterval(timer);
+      stopSync();
+      window.clearTimeout(retry);
       document.removeEventListener("visibilitychange", loadData);
-      window.removeEventListener("online", loadData);
       active?.abort();
       active = null;
     };

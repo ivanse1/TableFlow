@@ -43,6 +43,10 @@ def test_restaurant_events(db_session, test_database_url, monkeypatch):
         client.cookies.set(events.SESSION_COOKIE, token)
         with pytest.raises(WebSocketDisconnect), client.websocket_connect("/api/events"):
             pytest.fail("Missing origin accepted")
+        with monkeypatch.context() as settings:
+            settings.setattr(events, "HEARTBEAT_SECONDS", 0.1)
+            with client.websocket_connect("/api/events", headers=headers) as idle:
+                assert idle.receive_text() == "heartbeat"
         with client.websocket_connect("/api/events", headers=headers) as first, \
                 client.websocket_connect("/api/events", headers=headers) as second:
             response = client.post("/api/tables", headers=headers, json={

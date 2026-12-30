@@ -14,6 +14,7 @@ from db_models import StaffAccountDB, StaffSessionDB
 from routers.auth import BROWSER_ORIGINS, SESSION_COOKIE, token_digest
 
 router = APIRouter()
+HEARTBEAT_SECONDS = 30
 _lock = Lock()
 _listeners: dict[int, set[tuple[asyncio.AbstractEventLoop, asyncio.Event]]] = {}
 
@@ -63,7 +64,7 @@ async def events(socket: WebSocket):
             pending = asyncio.create_task(changed.wait())
             try:
                 await asyncio.wait(
-                    {incoming, pending}, timeout=30, return_when=asyncio.FIRST_COMPLETED,
+                    {incoming, pending}, timeout=HEARTBEAT_SECONDS, return_when=asyncio.FIRST_COMPLETED,
                 )
             finally:
                 pending.cancel()
@@ -77,6 +78,8 @@ async def events(socket: WebSocket):
             if changed.is_set():
                 changed.clear()
                 await socket.send_text("changed")
+            else:
+                await socket.send_text("heartbeat")
     except WebSocketDisconnect:
         pass
     finally:
